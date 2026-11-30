@@ -21,6 +21,12 @@
             "label": "İş",
             "description": "Kurumsal ERP ve CRM yönetim çözümleri",
             "order": 3
+        },
+        {
+            "id": "onerilen",
+            "label": "Önerilen Kurulumlar",
+            "description": "Sponsorsuz ve güvenli açık kaynaklı uygulamalar",
+            "order": 4
         }
     ],
     "apps": [
@@ -36,9 +42,9 @@
             "coverUrl": "./assets/img/icon.png",
             "websiteUrl": "https://koru.anticvalley.com.tr",
             "screenshots": [
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/koru1.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/koru2.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/koru3.png"
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koru1.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koru2.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koru3.png"
             ],
             "githubRepo": "SiberizmBey/Koru",
             "featured": true,
@@ -149,14 +155,14 @@
             "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/Lir/main/public/assets/img/icon.png",
             "websiteUrl": "https://lir.anticvalley.com.tr",
             "screenshots": [
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir1.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir2.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir3.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir4.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir5.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir6.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir7.png",
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/lir8.png"
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir1.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir2.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir3.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir4.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir5.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir6.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir7.png",
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir8.png"
             ],
             "githubRepo": "SiberizmBey/Lir",
             "featured": true,
@@ -252,7 +258,7 @@
             "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/kirpi.png",
             "websiteUrl": "https://kirpi.anticvalley.com.tr",
             "screenshots": [
-                "https://raw.githubusercontent.com/SiberizmBey/AnticStore/main/public/screenshots/kirpi1.png"
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/kirpi1.png"
             ],
             "githubRepo": "SiberizmBey/Kirpi",
             "featured": true,
@@ -278,6 +284,46 @@
                 "autostart"
             ],
             "tags": ["ERP", "CRM", "Açık Kaynak", "Windows"]
+        },
+
+        {
+            "id": "Chromium.OI5ZHUABMZ25FPDYVNMMQP5FF4",
+            "name": "Chromium (Hibbiki Builds)",
+            "developer": "Hibbiki",
+            "category": "Tarayıcı",
+            "catalog": "onerilen",
+            "summary": "Hibbiki tarafından derlenen Chromium tarayıcısı",
+            "description": "Hibbiki tarafından derlenen ve güncellenen Chromium tarayıcısı. Modern web standartlarına uygun ve hızlı bir tarayıcı.",
+            "iconUrl": "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/assets/img/chromium.png",
+            "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/assets/img/chromium.png",
+            "websiteUrl": "https://github.com/Hibbiki/Chromium",
+            "screenshots": [
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/kirpi1.png"
+            ],
+            "githubRepo": "Hibbiki/Chromium",
+            "featured": true,
+            "new": false,
+            "downloadable": true,
+            "announcedAt": "",
+            "releaseDate": "",
+            "upcomingUpdateDate": "",
+            "comingSoon": false,
+            "requirements": {
+                "os": ["windows"],
+                "minOsVersion": "Windows 10 / 11 (64-bit)",
+                "arch": ["x64"],
+                "minRamGb": "",
+                "minDiskMb": "",
+                "runtimes": ["WebView2"],
+                "notes": ""
+            },
+            "permissions": [
+                "network",
+                "filesystem",
+                "notifications",
+                "autostart"
+            ],
+            "tags": ["Açık Kaynak", "Windows"]
         }
     ]
 }
