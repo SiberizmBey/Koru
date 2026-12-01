@@ -38,8 +38,8 @@
             "catalog": "güvenlik",
             "summary": "Antic Valley resmi uygulama mağazası",
             "description": "Antic Valley'in uygulamarını keşfetmek, indirmek ve güncellemek için resmi uygulama mağazası.",
-            "iconUrl": "./assets/img/icon.png",
-            "coverUrl": "./assets/img/icon.png",
+            "iconUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/koru.png",
+            "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/koru.png",
             "websiteUrl": "https://koru.anticvalley.com.tr",
             "screenshots": [
                 "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koru1.png",
@@ -297,10 +297,9 @@
             "iconUrl": "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/assets/img/chromium.png",
             "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/assets/img/chromium.png",
             "websiteUrl": "https://github.com/Hibbiki/Chromium",
-            "screenshots": [
-                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/kirpi1.png"
-            ],
+            "screenshots": [],
             "githubRepo": "Hibbiki/chromium-win64",
+            "executables": ["chrome.exe"],
             "featured": true,
             "new": false,
             "downloadable": true,

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  Search,
   Grid,
   List,
   Download,
@@ -27,6 +26,7 @@ import {
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { CatalogAppRow } from '../components/CatalogAppRow';
+import { UpcomingAppCard } from '../components/UpcomingAppCard';
 import { AppIcon } from '../components/AppIcon';
 import { AppCover } from '../components/AppCover';
 import { GitHubTokenCard } from '../components/GitHubTokenCard';
@@ -43,6 +43,8 @@ import type { CatalogDefinition, StoreApp } from '../types';
 
 interface StoreViewProps {
   onSelectApp: (app: StoreApp) => void;
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
 }
 
 type StatusFilter = 'all' | 'installed' | 'updates' | 'upcoming';
@@ -67,7 +69,7 @@ function getCatalogIcon(catalogId: string, label: string, sizeClass = 'w-4 h-4')
   return <FolderKanban className={sizeClass} />;
 }
 
-export function StoreView({ onSelectApp }: StoreViewProps) {
+export function StoreView({ onSelectApp, searchQuery, onSearchChange }: StoreViewProps) {
   const {
     apps,
     catalogs,
@@ -89,9 +91,12 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
     cancelTask,
     isFollowingApp,
     toggleFollowApp,
+    installCatalog,
+    stagedUpdates,
+    applyStagedUpdate,
   } = useStore();
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const hasGitHubRateLimitError = apps.some((app) =>
@@ -203,6 +208,16 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
       spotlightInstalled &&
       isUpdateAvailable(spotlightInstalled.version, spotlightEffectiveVersion)
   );
+  const spotlightStaged = latestUpdatedApp ? stagedUpdates[latestUpdatedApp.id] : undefined;
+
+  const handleInstallCatalog = async (catalogId: string, label: string) => {
+    const queued = await installCatalog(catalogId);
+    setBatchNotice(
+      queued > 0
+        ? `${label}: ${queued} uygulama indirme kuyruğuna eklendi. Kurulumlar sırayla tamamlanacak.`
+        : `${label}: kurulacak yeni uygulama bulunamadı.`
+    );
+  };
   const spotlightMirrorStatus = latestUpdatedApp
     ? checkInstalledMirrorStatus(
         spotlightInstalled?.version,
@@ -541,6 +556,18 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
                   <Download className="w-4 h-4" />
                   <span>Resmi Sürümü Kur (v{latestUpdatedApp.latestVersion})</span>
                 </button>
+              ) : spotlightStaged ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void applyStagedUpdate(latestUpdatedApp.id);
+                  }}
+                  className="px-5 py-2.5 rounded-full text-xs font-bold btn-primary-koza hover:opacity-90 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Yeniden Başlat ve Uygula (v{spotlightStaged.version})</span>
+                </button>
               ) : spotlightHasUpdate ? (
                 <button
                   type="button"
@@ -597,30 +624,22 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
         </section>
       )}
 
-      {/* Search & View Mode Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1 sm:max-w-md lg:max-w-lg">
-          <Search className="w-4 h-4 text-muted absolute left-3.5 top-3" />
-          <input
-            type="text"
-            placeholder="Uygulama, geliştirici veya paket adı ara..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-16 py-2.5 rounded-full bg-input border border-input focus:border-accent focus:outline-none text-xs text-primary transition-colors placeholder:text-muted"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-2.5 text-xs text-muted hover:text-primary cursor-pointer"
-            >
-              Temizle
-            </button>
-          )}
+      {batchNotice && (
+        <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center justify-between gap-3">
+          <span>{batchNotice}</span>
+          <button
+            type="button"
+            onClick={() => setBatchNotice(null)}
+            className="shrink-0 font-semibold hover:underline cursor-pointer"
+          >
+            Kapat
+          </button>
         </div>
+      )}
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center p-1 rounded-full bg-input border border-subtle">
+      {/* Görünüm Modu */}
+      <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center p-1 rounded-full bg-input border border-subtle">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
@@ -641,7 +660,6 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
             >
               <List className="w-3.5 h-3.5" />
             </button>
-          </div>
         </div>
       </div>
 
@@ -681,7 +699,7 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
           <button
             type="button"
             onClick={() => {
-              setSearchQuery('');
+              onSearchChange('');
               setStatusFilter('all');
             }}
             className="accent-text font-semibold hover:underline cursor-pointer"
@@ -702,26 +720,42 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
             );
             const orderedTableApps = [...readyApps, ...upcomingApps];
 
+            const installableCount = readyApps.filter((app) => !installedMap[app.id]).length;
             const sectionHeaderLeft = showSectionHeader ? (
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl accent-subtle border accent-border accent-text flex items-center justify-center shrink-0">
-                  {getCatalogIcon(section.catalog.id, section.catalog.label, 'w-4 h-4')}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold text-primary truncate">
-                      {section.catalog.label}
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-card border border-subtle text-muted tabular-nums">
-                      {section.apps.length} uygulama
-                    </span>
+              <div className="flex flex-wrap items-center justify-between gap-3 w-full min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl accent-subtle border accent-border accent-text flex items-center justify-center shrink-0">
+                    {getCatalogIcon(section.catalog.id, section.catalog.label, 'w-4 h-4')}
                   </div>
-                  {section.catalog.description && (
-                    <p className="text-[11px] text-muted truncate">
-                      {section.catalog.description}
-                    </p>
-                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-bold text-primary truncate">
+                        {section.catalog.label}
+                      </h2>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-card border border-subtle text-muted tabular-nums">
+                        {section.apps.length} uygulama
+                      </span>
+                    </div>
+                    {section.catalog.description && (
+                      <p className="text-[11px] text-muted truncate">
+                        {section.catalog.description}
+                      </p>
+                    )}
+                  </div>
                 </div>
+
+                {platformInfo.isDesktop && installableCount > 0 && statusFilter !== 'upcoming' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleInstallCatalog(section.catalog.id, section.catalog.label)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-inner border border-subtle hover:bg-card-hover text-[11px] font-bold text-primary cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 accent-text" />
+                    <span>Kategoriyi Kur ({installableCount})</span>
+                  </button>
+                )}
               </div>
             ) : null;
 
@@ -750,25 +784,35 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
                     )}
 
                     {upcomingApps.length > 0 && (
-                      <CatalogAppRow
-                        apps={upcomingApps}
-                        onSelectApp={onSelectApp}
-                        headerLeft={
-                          statusFilter !== 'upcoming' ? (
-                            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl border border-dashed border-amber-500/35 bg-amber-500/[0.04]">
-                              <div className="flex items-center gap-2 text-xs">
-                                <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                                <span className="font-bold text-amber-400">
-                                  Yakında Yayınlanacaklar ({upcomingApps.length})
-                                </span>
-                                <span className="hidden sm:inline text-[11px] text-muted">
-                                  · Henüz indirmeye açılmadı, bildirim açarak takibe alabilirsiniz
-                                </span>
+                      <div className="space-y-3">
+                        {statusFilter !== 'upcoming' && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-subtle">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-xl accent-subtle border accent-border accent-text flex items-center justify-center shrink-0">
+                                <Clock className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <h3 className="text-sm font-bold text-primary truncate">
+                                    Yakında Yayınlanacaklar
+                                  </h3>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-card border border-subtle text-muted tabular-nums">
+                                    {upcomingApps.length} uygulama
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-muted truncate">
+                                  Henüz indirmeye açılmadı · bildirim açarak takibe alabilirsiniz
+                                </p>
                               </div>
                             </div>
-                          ) : undefined
-                        }
-                      />
+                          </div>
+                        )}
+                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                          {upcomingApps.map((app) => (
+                            <UpcomingAppCard key={app.id} app={app} onSelect={onSelectApp} />
+                          ))}
+                        </div>
+                      </div>
                     )}
                   </div>
                 ) : (
@@ -806,6 +850,7 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
                             );
                             const isUnofficialVersion = mirrorStatus.isUnofficial;
                             const isDownloadBlocked = !isDownloadable && !task && (!installed || hasUpdate);
+                            const staged = stagedUpdates[app.id];
                             const asset = effectiveRelease
                               ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform)
                               : null;
@@ -817,8 +862,6 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
                                 className={`hover:bg-card-hover transition-colors cursor-pointer group ${
                                   isUnofficialVersion
                                     ? 'bg-red-500/[0.08]'
-                                    : isComingSoon
-                                    ? 'bg-amber-500/[0.025]'
                                     : ''
                                 }`}
                               >
@@ -856,7 +899,7 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
                                           )
                                         )}
                                         {isComingSoon && (
-                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/12 border border-amber-500/35 text-amber-400 shrink-0">
+                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold accent-subtle accent-text border accent-border shrink-0">
                                             <Clock className="w-2.5 h-2.5 shrink-0" />
                                             <span>Yakında</span>
                                           </span>
@@ -983,6 +1026,7 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
                                           else void cancelTask(app.id);
                                         }
                                         else if (isDownloadBlocked) return;
+                                        else if (staged && hasUpdate) void applyStagedUpdate(app.id);
                                         else if (isUnofficialVersion && app.latestRelease)
                                           void installApp(app, { release: app.latestRelease, mode: 'reinstall' });
                                         else if (hasUpdate) void updateApp(app);
@@ -1017,6 +1061,8 @@ export function StoreView({ onSelectApp }: StoreViewProps) {
                                         </span>
                                       ) : isUnofficialVersion ? (
                                         'Resmi Sürümü Kur'
+                                      ) : staged && hasUpdate ? (
+                                        'Başlat ve Uygula'
                                       ) : hasUpdate ? (
                                         'Güncelle'
                                       ) : installed ? (

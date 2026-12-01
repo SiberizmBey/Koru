@@ -1,13 +1,7 @@
-import React from "react";
-import {
-    Store,
-    PackageCheck,
-    Settings,
-    RefreshCw,
-} from "lucide-react";
-import { motion } from "motion/react";
+import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Store, PackageCheck, Settings } from "lucide-react";
 import { useStore } from "../context/StoreContext";
-import { WindowControls } from "./WindowControls";
 
 export type NavTab = "store" | "installed" | "settings";
 
@@ -17,162 +11,198 @@ interface NavbarProps {
 }
 
 export function Navbar({ currentTab, onSelectTab }: NavbarProps) {
-    const {
-        isSyncing,
-        syncCatalog,
-        installedApps,
-        updatableApps,
-        setActiveCatalog,
-    } = useStore();
+    const { installedApps, updatableApps, setActiveCatalog } = useStore();
+    const [isMenuHovered, setIsMenuHovered] = useState(false);
+    const expanded = isMenuHovered;
 
-    const navItems: {
-        id: string;
-        label: string;
-        icon: React.ReactNode;
-        badge?: string | number;
-        badgeHighlight?: boolean;
-        isActive: boolean;
-        onClick: () => void;
-    }[] = [
+    const navItems = [
         {
-            id: "store",
+            id: "store" as NavTab,
             label: "Mağaza",
-            icon: <Store className="w-4 h-4" />,
-            isActive: currentTab === "store",
-            onClick: () => {
-                setActiveCatalog("all");
-                onSelectTab("store");
-            },
+            icon: Store,
+            badge: null as string | number | null,
         },
         {
-            id: "installed",
+            id: "installed" as NavTab,
             label: "Yüklü",
-            icon: <PackageCheck className="w-4 h-4" />,
+            icon: PackageCheck,
             badge:
                 updatableApps.length > 0
                     ? `${updatableApps.length} Güncelleme`
                     : installedApps.length > 0
                       ? installedApps.length
-                      : undefined,
-            badgeHighlight: updatableApps.length > 0,
-            isActive: currentTab === "installed",
-            onClick: () => onSelectTab("installed"),
-        },
-        {
-            id: "settings",
-            label: "Ayarlar",
-            icon: <Settings className="w-4 h-4" />,
-            isActive: currentTab === "settings",
-            onClick: () => onSelectTab("settings"),
+                      : null,
         },
     ];
 
-    return (
-        <header className="koza-window-drag-region sticky top-0 z-40 w-full py-3 px-3 sm:px-6 lg:px-8 pointer-events-none koza-navbar-wrapper">
-            <div className="koza-window-interactive w-full flex items-center justify-between gap-2 sm:gap-4 pointer-events-auto koza-navbar-container">
-                {/* Sol Kapsül: Brand Identity */}
-                <button
-                    type="button"
-                    onClick={() => {
-                        setActiveCatalog("all");
-                        onSelectTab("store");
-                    }}
-                    title="Koru Ana Sayfa"
-                    className="koza-nav-capsule flex items-center gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-island border border-subtle shadow-sm shrink-0 transition-colors cursor-pointer hover:border-hover"
-                >
-                    <div className="w-7 h-7 rounded-full bg-card border border-subtle flex items-center justify-center shrink-0 overflow-hidden p-0.5">
-                        <img
-                            src={`${import.meta.env.BASE_URL}assets/img/icon.png`}
-                            alt="Koru"
-                            className="w-full h-full object-contain"
-                            referrerPolicy="no-referrer"
-                        />
-                    </div>
-                    <span className="hidden sm:inline font-bold text-xs tracking-tight text-primary pr-0.5 whitespace-nowrap shrink-0">
-                        Koru
-                    </span>
-                </button>
+    const goToStore = () => {
+        setActiveCatalog("all");
+        onSelectTab("store");
+    };
 
-                {/* Orta Kapsül: Navigation Capsule Tabs */}
-                <nav
-                    className="koza-nav-capsule flex items-center gap-1 p-1.5 sm:px-2 rounded-full bg-island border border-subtle shadow-sm overflow-x-auto no-scrollbar transition-colors min-w-0"
-                    aria-label="Ana Gezinti Menüsü"
+    return (
+        <aside
+            aria-label="Ana Gezinti Menüsü"
+            className="pointer-events-none fixed left-0 top-0 z-40 flex h-screen w-20 shrink-0 select-none flex-col items-start justify-between overflow-visible bg-transparent py-3 pl-3 pr-0"
+        >
+            {/* Kapsül 1 (Üst): Marka logosu */}
+            <motion.button
+                type="button"
+                onClick={goToStore}
+                title="Koru Ana Sayfa"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.94 }}
+                transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                className="pointer-events-auto flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-[28px] border border-subtle bg-island/85 backdrop-blur-xl transition-colors hover:border-hover"
+            >
+                <img
+                    src={`${import.meta.env.BASE_URL}assets/img/icon.png`}
+                    alt="Koru"
+                    className="h-8 w-8 object-contain"
+                    referrerPolicy="no-referrer"
+                />
+            </motion.button>
+
+            {/* Kapsül 2 (Orta): Gezinme */}
+            <div className="relative my-auto flex w-14 items-center justify-start overflow-visible">
+                <motion.nav
+                    aria-label="Ana Sekmeler"
+                    onMouseEnter={() => setIsMenuHovered(true)}
+                    onMouseLeave={() => setIsMenuHovered(false)}
+                    initial={false}
+                    animate={{ width: expanded ? 220 : 56 }}
+                    transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 32,
+                        mass: 0.85,
+                    }}
+                    className={`pointer-events-auto absolute left-0 top-1/2 z-50 flex -translate-y-1/2 flex-col gap-1 overflow-hidden rounded-[28px] bg-island/85 p-1.5 backdrop-blur-xl transition-colors ${
+                        expanded
+                            ? "border border-hover"
+                            : "border border-subtle"
+                    }`}
                 >
                     {navItems.map((item) => {
-                        const isActive = item.isActive;
+                        const Icon = item.icon;
+                        const isActive = currentTab === item.id;
+                        const isUpdateBadge =
+                            item.id === "installed" && updatableApps.length > 0;
+
                         return (
-                            <button
+                            <motion.button
                                 key={item.id}
                                 type="button"
-                                onClick={item.onClick}
-                                className={`relative flex items-center gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-colors duration-200 select-none whitespace-nowrap shrink-0 cursor-pointer outline-none ${
+                                onClick={() => {
+                                    if (item.id === "store") setActiveCatalog("all");
+                                    onSelectTab(item.id);
+                                }}
+                                whileTap={{ scale: 0.96 }}
+                                title={!expanded ? item.label : undefined}
+                                aria-current={isActive ? "page" : undefined}
+                                className={`relative flex h-11 w-full cursor-pointer items-center justify-start rounded-[22px] px-[12px] transition-colors ${
                                     isActive
-                                        ? "text-white font-bold"
-                                        : "text-secondary hover:text-primary hover:bg-card-hover/40"
+                                        ? "font-semibold text-white"
+                                        : "font-medium text-secondary hover:bg-card-hover hover:text-primary"
                                 }`}
                             >
                                 {isActive && (
-                                    <motion.div
-                                        layoutId="activePillIndicator"
-                                        className="absolute inset-0 rounded-full shadow-sm nav-indicator"
-                                        style={{
-                                            backgroundColor: "var(--accent)",
-                                        }}
+                                    <motion.span
+                                        layoutId="sidebarActivePill"
                                         transition={{
                                             type: "spring",
-                                            stiffness: 450,
-                                            damping: 32,
+                                            stiffness: 460,
+                                            damping: 34,
                                         }}
+                                        className="absolute inset-0 rounded-[22px]"
+                                        style={{ backgroundColor: "var(--accent)" }}
                                     />
                                 )}
-                                <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
-                                    {item.icon}
-                                    <span className="hidden sm:inline">
-                                        {item.label}
-                                    </span>
-                                    {item.badge !== undefined && (
-                                        <span
-                                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border tabular-nums transition-colors ${
+
+                                <div className="relative z-10 flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+                                    <Icon className="h-[18px] w-[18px]" />
+                                    {isUpdateBadge && !isActive && (
+                                        <span className="absolute -right-1 -top-1 h-2 w-2 animate-pulse rounded-full bg-amber-400" />
+                                    )}
+                                </div>
+
+                                <AnimatePresence>
+                                    {expanded && (
+                                        <motion.span
+                                            key="label"
+                                            initial={{ opacity: 0, x: -8 }}
+                                            animate={{ opacity: 1, x: 0 }}
+                                            exit={{ opacity: 0, x: -6 }}
+                                            transition={{
+                                                duration: 0.16,
+                                                ease: [0.22, 1, 0.36, 1],
+                                            }}
+                                            className="relative z-10 ml-3 truncate whitespace-nowrap text-[13px]"
+                                        >
+                                            {item.label}
+                                        </motion.span>
+                                    )}
+                                </AnimatePresence>
+
+                                <AnimatePresence>
+                                    {expanded && item.badge !== null && (
+                                        <motion.span
+                                            key="badge"
+                                            initial={{ opacity: 0, scale: 0.8 }}
+                                            animate={{ opacity: 1, scale: 1 }}
+                                            exit={{ opacity: 0, scale: 0.8 }}
+                                            transition={{ duration: 0.15 }}
+                                            className={`relative z-10 ml-auto whitespace-nowrap rounded-[22px] px-2 py-0.5 text-[11px] font-mono ${
                                                 isActive
-                                                    ? "bg-black/20 text-white border-white/20"
-                                                    : item.badgeHighlight
-                                                      ? "accent-subtle accent-text accent-border"
-                                                      : "bg-card text-secondary border-subtle"
+                                                    ? "bg-black/20 text-white"
+                                                    : "border border-subtle bg-inner text-secondary"
                                             }`}
                                         >
                                             {item.badge}
-                                        </span>
+                                        </motion.span>
                                     )}
-                                </span>
-                            </button>
+                                </AnimatePresence>
+                            </motion.button>
                         );
                     })}
-                </nav>
-
-                {/* Sağ Kapsül: Sync + Window Controls */}
-                <div className="koza-nav-capsule flex items-center gap-1.5 sm:gap-2 p-1.5 rounded-full bg-island border border-subtle shadow-sm shrink-0 transition-colors">
-                    <button
-                        type="button"
-                        onClick={() => void syncCatalog()}
-                        disabled={isSyncing}
-                        title="Mağaza Kataloğunu ve Güncellemeleri Yenile"
-                        aria-label="Kataloğu yenile"
-                        className="h-7 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold bg-card border border-subtle hover:bg-card-hover text-primary transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-                    >
-                        <RefreshCw
-                            className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin accent-text" : "accent-text"}`}
-                        />
-                        <span className="hidden sm:inline">Yenile</span>
-                    </button>
-
-                    {window.anticStoreDesktop && (
-                        <>
-                            <div className="w-[1px] h-4 bg-subtle hidden sm:block mx-0.5" />
-                            <WindowControls />
-                        </>
-                    )}
-                </div>
+                </motion.nav>
             </div>
-        </header>
+
+            {/* Kapsül 3 (Alt): Ayarlar */}
+            <div className="pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-[28px] border border-subtle bg-island/85 p-1.5 backdrop-blur-xl">
+                <motion.button
+                    type="button"
+                    onClick={() => onSelectTab("settings")}
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.92 }}
+                    transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                    title="Ayarlar"
+                    aria-label="Ayarlar"
+                    aria-current={currentTab === "settings" ? "page" : undefined}
+                    className={`relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-[22px] transition-colors ${
+                        currentTab === "settings"
+                            ? "text-white"
+                            : "text-secondary hover:bg-card-hover hover:text-primary"
+                    }`}
+                    style={
+                        currentTab === "settings"
+                            ? { backgroundColor: "var(--accent)" }
+                            : undefined
+                    }
+                >
+                    <motion.span
+                        animate={{ rotate: currentTab === "settings" ? 45 : 0 }}
+                        transition={{
+                            type: "spring",
+                            stiffness: 350,
+                            damping: 22,
+                        }}
+                        className="flex items-center justify-center"
+                    >
+                        <Settings className="h-[18px] w-[18px]" />
+                    </motion.span>
+                </motion.button>
+            </div>
+        </aside>
     );
 }

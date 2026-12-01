@@ -53,6 +53,9 @@ export function AppCard({ app, onSelect }: AppCardProps) {
     cancelTask,
     isFollowingApp,
     toggleFollowApp,
+    stagedUpdates,
+    stagingAppIds,
+    applyStagedUpdate,
   } = useStore();
 
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -61,6 +64,8 @@ export function AppCard({ app, onSelect }: AppCardProps) {
 
   const installed = installedMap[app.id];
   const task = tasks[app.id];
+  const staged = stagedUpdates[app.id];
+  const isStaging = stagingAppIds.includes(app.id);
   const error = appErrors[app.id];
   const isDownloadable = app.downloadable !== false;
   const isComingSoon = !isDownloadable || Boolean(app.comingSoon);
@@ -138,6 +143,10 @@ export function AppCard({ app, onSelect }: AppCardProps) {
       return;
     }
     if (isDownloadBlocked) {
+      return;
+    }
+    if (staged && hasUpdate) {
+      void applyStagedUpdate(app.id);
       return;
     }
     if (isUnofficialVersion && app.latestRelease) {
@@ -268,7 +277,7 @@ export function AppCard({ app, onSelect }: AppCardProps) {
                   </span>
                 )}
                 {isComingSoon && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/12 border border-amber-500/35 text-amber-400 shrink-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold accent-subtle accent-text border accent-border shrink-0">
                     <Clock className="w-2.5 h-2.5 shrink-0" />
                     <span>Yakında</span>
                   </span>
@@ -315,6 +324,17 @@ export function AppCard({ app, onSelect }: AppCardProps) {
               </span>
             </div>
           </div>
+
+          {(isStaging || (staged && !task)) && (
+            <div className="flex items-center gap-1.5 text-[11px] accent-text font-semibold">
+              <RefreshCw className={`w-3 h-3 shrink-0 ${isStaging ? 'animate-spin' : ''}`} />
+              <span className="truncate">
+                {isStaging
+                  ? 'Güncelleme arka planda indiriliyor...'
+                  : `Arka planda indirildi · v${staged?.version}`}
+              </span>
+            </div>
+          )}
 
           {task ? (
             <div className="space-y-1.5 pt-1">
@@ -430,6 +450,11 @@ export function AppCard({ app, onSelect }: AppCardProps) {
             <span className="text-red-400 font-bold flex items-center gap-1.5 tabular-nums">
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
               <span>Resmi Olmayan (v{installed.version})</span>
+            </span>
+          ) : staged && hasUpdate ? (
+            <span className="accent-text font-semibold tabular-nums flex items-center gap-1.5">
+              <RefreshCw className="w-3 h-3 shrink-0" />
+              <span>Güncelleme hazır: v{staged.version}</span>
             </span>
           ) : hasUpdate ? (
             <span className="accent-text font-semibold tabular-nums flex items-center gap-1.5">
@@ -551,6 +576,11 @@ export function AppCard({ app, onSelect }: AppCardProps) {
               <>
                 <Download className="w-3.5 h-3.5" />
                 <span>Resmi Sürümü Kur</span>
+              </>
+            ) : staged && hasUpdate ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Başlat ve Uygula</span>
               </>
             ) : hasUpdate ? (
               <>

@@ -7,6 +7,7 @@
   --color-inner: var(--bg-inner);
   --color-card: var(--bg-card);
   --color-modal: var(--bg-modal);
+  --color-island: var(--bg-island);
 }
 
 :root,
@@ -558,28 +559,17 @@ html[data-theme="light"] .page-danger-spotlight-cursor {
 /* Coming Soon / Blueprint Card Style (Distinct from active/spotlight cards) */
 .card-coming-soon {
   border-style: dashed !important;
-  border-color: rgba(245, 158, 11, 0.36);
+  border-color: var(--accent-border);
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(245, 158, 11, 0.028) 0px,
-    rgba(245, 158, 11, 0.028) 8px,
+    color-mix(in srgb, var(--accent) 7%, transparent) 0px,
+    color-mix(in srgb, var(--accent) 7%, transparent) 8px,
     transparent 8px,
     transparent 18px
   );
 }
 
 .card-coming-soon:hover {
-  border-color: rgba(245, 158, 11, 0.58);
-}
-
-html[data-theme="light"] .card-coming-soon {
-  border-color: rgba(217, 119, 6, 0.42);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(217, 119, 6, 0.045) 0px,
-    rgba(217, 119, 6, 0.045) 8px,
-    transparent 8px,
-    transparent 18px
-  );
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
 }
 

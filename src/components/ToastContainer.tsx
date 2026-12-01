@@ -28,7 +28,7 @@ export function ToastContainer({ onSelectAppById }: ToastContainerProps) {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-50 flex flex-col gap-2 w-[calc(100vw-2rem)] sm:w-[340px] pointer-events-none"
+      className="fixed bottom-4 left-[80px] sm:bottom-6 sm:left-[88px] z-50 flex flex-col gap-2 w-[calc(100vw-2rem)] sm:w-[340px] pointer-events-none"
     >
       <AnimatePresence initial={false}>
         {activeToasts.map((toast) => (

@@ -24,6 +24,53 @@ export interface DesktopInstallRequest {
   cleanAfterInstall?: boolean;
   customInstallDir?: string;
   customDownloadDir?: string;
+  executableNames?: string[];
+}
+
+export interface DesktopDirectoryEntry {
+  name: string;
+  path: string;
+}
+
+export interface DesktopDirectoryListing {
+  path: string;
+  parent: string | null;
+  entries: DesktopDirectoryEntry[];
+  roots: DesktopDirectoryEntry[];
+  quickAccess: DesktopDirectoryEntry[];
+}
+
+export interface DesktopStagedUpdate {
+  appId: string;
+  name: string;
+  version: string;
+  fileName: string;
+  stagedPath: string;
+  size: number;
+  sha256?: string;
+  sha256Verified?: boolean;
+  stagedAt: string;
+}
+
+export interface DesktopStageUpdateRequest {
+  appId: string;
+  name: string;
+  version: string;
+  downloadUrl: string;
+  fileName: string;
+  expectedSha256?: string;
+  checksumUrl?: string;
+}
+
+export interface DesktopApplyStagedUpdateRequest {
+  appId: string;
+  name: string;
+  version: string;
+  stagedPath: string;
+  fileName: string;
+  silent?: boolean;
+  executableNames?: string[];
+  launchArgs?: string[];
 }
 
 export type DesktopInstallResult = InstalledAppRecord & {
@@ -45,6 +92,9 @@ export interface DesktopLaunchRequest {
   name: string;
   executablePath?: string;
   installLocation?: string;
+  executableNames?: string[];
+  processNames?: string[];
+  launchArgs?: string[];
 }
 
 export interface DesktopProcessCheckRequest {
@@ -52,6 +102,8 @@ export interface DesktopProcessCheckRequest {
   name: string;
   executablePath?: string;
   installLocation?: string;
+  executableNames?: string[];
+  processNames?: string[];
 }
 
 export type DesktopWindowCloseBehavior = 'tray' | 'exit';
@@ -64,6 +116,7 @@ export interface DesktopSettings {
   askDownloadDirOnInstall: boolean;
   downloadSpeedLimitBps: number;
   customInstallDir: string;
+  backgroundUpdatesEnabled: boolean;
   traySupported: boolean;
 }
 
@@ -87,7 +140,15 @@ export interface AnticStoreDesktopAPI {
   pauseDownload: (appId: string) => Promise<void>;
   cancelDownload: (appId: string) => Promise<void>;
   uninstallApp: (req: DesktopUninstallRequest) => Promise<void>;
-  launchApp: (req: DesktopLaunchRequest) => Promise<{ launched: boolean; message?: string }>;
+  launchApp: (
+    req: DesktopLaunchRequest
+  ) => Promise<{ launched: boolean; message?: string; executablePath?: string }>;
+  readDirectory: (dirPath?: string) => Promise<DesktopDirectoryListing>;
+  createDirectory: (req: { parent: string; name: string }) => Promise<{ path: string }>;
+  stageUpdate: (req: DesktopStageUpdateRequest) => Promise<DesktopStagedUpdate>;
+  getStagedUpdates: () => Promise<DesktopStagedUpdate[]>;
+  applyStagedUpdate: (req: DesktopApplyStagedUpdateRequest) => Promise<InstalledAppRecord>;
+  discardStagedUpdate: (appId: string) => Promise<{ removed: boolean }>;
   openExternal: (url: string) => Promise<void>;
   openDownloadsFolder: () => Promise<void>;
   openInstallFolder: (req: DesktopLaunchRequest) => Promise<{ opened: boolean; message?: string }>;
@@ -118,6 +179,7 @@ export interface AnticStoreDesktopAPI {
         | 'askDownloadDirOnInstall'
         | 'downloadSpeedLimitBps'
         | 'customInstallDir'
+        | 'backgroundUpdatesEnabled'
       >
     >
   ) => Promise<DesktopSettings>;

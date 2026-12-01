@@ -20,6 +20,7 @@ const DEFAULT_DESKTOP_SETTINGS = {
   askDownloadDirOnInstall: false,
   downloadSpeedLimitBps: 0,
   customInstallDir: '',
+  backgroundUpdatesEnabled: true,
 };
 
 let mainWindow = null;
@@ -74,6 +75,10 @@ function normalizeDesktopSettings(raw) {
         : DEFAULT_DESKTOP_SETTINGS.askDownloadDirOnInstall,
     downloadSpeedLimitBps: Number.isFinite(rawLimit) && rawLimit > 0 ? Math.round(rawLimit) : 0,
     customInstallDir: typeof obj.customInstallDir === 'string' ? obj.customInstallDir.trim() : '',
+    backgroundUpdatesEnabled:
+      typeof obj.backgroundUpdatesEnabled === 'boolean'
+        ? obj.backgroundUpdatesEnabled
+        : DEFAULT_DESKTOP_SETTINGS.backgroundUpdatesEnabled,
   };
 }
 
@@ -503,22 +508,234 @@ function matchWindowsRegistryEntry(winEntries, appId, name) {
       if (!suffix || /^\d+$/.test(suffix)) return true;
     }
     if (idShort && idShort.length >= 8 && (display === idShort || child.includes(idShort))) return true;
+
+    // Token fallback: third party apps register shorter display names than the store title
+    // (e.g. "Chromium (Hibbiki Builds)" is registered as just "Chromium").
+    const tokens = normalizeAppTokens(name);
+    if (tokens.length > 0) {
+      const allTokensMatch = tokens.every((token) => display.includes(token));
+      const primaryToken = tokens[0];
+      const primaryMatch =
+        primaryToken.length >= 4 && (display.includes(primaryToken) || child.includes(primaryToken));
+      if (allTokensMatch || primaryMatch) return true;
+    }
     return false;
   });
 }
 
-function findExecutableInDir(dirPath, appName) {
+// Executables that never represent the application entry point (any language/runtime).
+const EXECUTABLE_BLOCKLIST =
+  /(^unins|uninstall|uninst|updater|update|setup|install|crash|report|helper|elevate|redist|dxsetup|notification|broker|squirrel|wer$)/i;
+
+function normalizeAppTokens(appName) {
+  return String(appName || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[[\]{}]/g, ' ')
+    .split(/[^A-Za-z0-9]+/)
+    .map((token) => normalizeName(token))
+    .filter((token) => token.length >= 3 && !/^\d+$/.test(token));
+}
+
+function collectExecutableFiles(rootDir, maxDepth = 3) {
+  const found = [];
+  const walk = (dir, depth) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (
+          depth < maxDepth &&
+          !/^(resources|locales|swiftshader|crashpad|uninstall|unins|node_modules)$/i.test(entry.name)
+        ) {
+          walk(full, depth + 1);
+        }
+      } else if (entry.isFile()) {
+        const lower = entry.name.toLowerCase();
+        if (lower.endsWith('.exe') || lower.endsWith('.appimage')) found.push(full);
+      }
+    }
+  };
+  walk(rootDir, 0);
+  return found;
+}
+
+function pickBestExecutablePath(candidates, appName, executableNames) {
+  const hints = (Array.isArray(executableNames) ? executableNames : [])
+    .map((value) => String(value || '').trim().toLowerCase())
+    .filter(Boolean);
+  const tokens = normalizeAppTokens(appName);
+  const normName = normalizeName(appName);
+  const scored = [];
+
+  for (const fullPath of candidates) {
+    const baseName = path.basename(fullPath).toLowerCase();
+    const stem = baseName.replace(/\.(exe|appimage)$/i, '');
+    if (EXECUTABLE_BLOCKLIST.test(stem)) continue;
+
+    let score = 0;
+    if (hints.includes(baseName) || hints.includes(stem)) score += 200;
+    const normStem = normalizeName(stem);
+    if (normName && normStem === normName) score += 120;
+    else if (
+      normName &&
+      normStem.length >= 3 &&
+      (normName.includes(normStem) || normStem.includes(normName))
+    ) {
+      score += 70;
+    }
+    if (tokens.some((token) => normStem.includes(token))) score += 45;
+    if (normStem.includes('launcher') || normStem.includes('start')) score += 5;
+    try {
+      const stat = fs.statSync(fullPath);
+      score += Math.min(12, Math.log10(Math.max(1, stat.size)));
+    } catch {
+      // Ignore stat failures
+    }
+    scored.push({ fullPath, score });
+  }
+
+  if (scored.length === 0) return null;
+  scored.sort((a, b) => b.score - a.score);
+  if (scored[0].score > 0) return scored[0].fullPath;
+  return scored.length === 1 ? scored[0].fullPath : null;
+}
+
+function findExecutableInDir(dirPath, appName, executableNames) {
   if (!dirPath || !fs.existsSync(dirPath)) return undefined;
   try {
-    const files = fs.readdirSync(dirPath);
-    const normName = normalizeName(appName);
-    const exeFiles = files.filter((f) => f.toLowerCase().endsWith('.exe') && !f.toLowerCase().includes('uninstall'));
-    const exact = exeFiles.find((f) => normalizeName(f.replace(/\.exe$/i, '')) === normName);
-    if (exact) return path.join(dirPath, exact);
-    if (exeFiles.length > 0) return path.join(dirPath, exeFiles[0]);
+    const stat = fs.statSync(dirPath);
+    if (stat.isFile()) return /\.(exe|appimage)$/i.test(dirPath) ? dirPath : undefined;
   } catch {
     return undefined;
   }
+  const candidates = collectExecutableFiles(dirPath, 3);
+  return pickBestExecutablePath(candidates, appName, executableNames) || undefined;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function removeFileWithRetry(filePath, attempts = 4, delayMs = 350) {
+  if (!filePath) return false;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      await fsp.rm(filePath, { force: true });
+      if (!fs.existsSync(filePath)) return true;
+    } catch {
+      // File may still be locked by the installer process; retry shortly.
+    }
+    await sleep(delayMs);
+  }
+  try {
+    const script =
+      'Start-Sleep -Milliseconds 2500; Remove-Item -LiteralPath $env:KORU_CLEAN_PATH -Force -Recurse -ErrorAction SilentlyContinue';
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        env: { ...process.env, KORU_CLEAN_PATH: filePath },
+      }
+    );
+    child.unref();
+  } catch {
+    // Ignore cleanup launcher failures
+  }
+  return false;
+}
+
+async function readExecutableFileVersion(executablePath) {
+  if (!executablePath || process.platform !== 'win32' || !fs.existsSync(executablePath)) return undefined;
+  const script =
+    '(Get-Item -LiteralPath $env:KORU_VERSION_TARGET).VersionInfo | Select-Object FileVersion,ProductVersion | ConvertTo-Json -Compress';
+  const result = await new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      {
+        timeout: 6000,
+        windowsHide: true,
+        env: { ...process.env, KORU_VERSION_TARGET: executablePath },
+      },
+      (err, stdout) => {
+        if (err || !stdout || !stdout.trim()) {
+          resolve(null);
+          return;
+        }
+        try {
+          resolve(JSON.parse(stdout.trim()));
+        } catch {
+          resolve(null);
+        }
+      }
+    );
+  });
+  if (!result || typeof result !== 'object') return undefined;
+  const raw = String(result.FileVersion || result.ProductVersion || '').trim();
+  const match = raw.match(/(\d+(?:\.\d+){1,3})/);
+  return match ? match[1] : undefined;
+}
+
+// Resolves the launch target for any application, regardless of runtime, AppID or producer.
+async function resolveAppExecutable(req, winEntries) {
+  const { appId, name, executablePath, installLocation, executableNames } = req || {};
+
+  if (executablePath && /\.(exe|appimage)$/i.test(executablePath) && fs.existsSync(executablePath)) {
+    return executablePath;
+  }
+
+  const hinted = findExecutableInDir(installLocation, name, executableNames);
+  if (hinted) return hinted;
+
+  if (process.platform !== 'win32') return undefined;
+
+  const entries = winEntries || (await scanWindowsUninstallRegistry());
+  const match = matchWindowsRegistryEntry(entries, appId, name);
+  if (match) {
+    const iconExe = findExecutableFromDisplayIcon(match.DisplayIcon);
+    if (iconExe) return iconExe;
+    const location = findInstallLocation(
+      match.InstallLocation,
+      match.QuietUninstallString || match.UninstallString
+    );
+    const fromRegistryDir = findExecutableInDir(location, match.DisplayName || name, executableNames);
+    if (fromRegistryDir) return fromRegistryDir;
+  }
+
+  // Last resort: probe common program folders for a directory matching the app name.
+  const tokens = normalizeAppTokens(name);
+  if (tokens.length > 0) {
+    const roots = [
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : null,
+      process.env.ProgramFiles || null,
+      process.env['ProgramFiles(x86)'] || null,
+    ].filter(Boolean);
+    for (const root of roots) {
+      let subdirs = [];
+      try {
+        subdirs = fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+      } catch {
+        continue;
+      }
+      const candidateDir = subdirs.find((entry) => {
+        const norm = normalizeName(entry.name);
+        return tokens.some((token) => norm.includes(token));
+      });
+      if (candidateDir) {
+        const exe = findExecutableInDir(path.join(root, candidateDir.name), name, executableNames);
+        if (exe) return exe;
+      }
+    }
+  }
+
   return undefined;
 }
 
@@ -704,29 +921,55 @@ ipcMain.handle('store:get-installed', async (_event, catalogApps = []) => {
   for (const record of localRecords) {
     const winMatch = matchWindowsRegistryEntry(winEntries, record.appId, record.name);
     if (winMatch) {
+      const uninstallString =
+        winMatch.QuietUninstallString || winMatch.UninstallString || record.uninstallString;
+      const installLocation =
+        findInstallLocation(winMatch.InstallLocation, uninstallString) || record.installLocation;
+      let executablePath =
+        record.executablePath && fs.existsSync(record.executablePath) ? record.executablePath : undefined;
+      if (!executablePath) {
+        executablePath = await resolveAppExecutable(
+          { appId: record.appId, name: record.name, installLocation },
+          winEntries
+        );
+      }
+      let detectedVersion = winMatch.DisplayVersion || record.version;
+      if (!detectedVersion || detectedVersion === '0.0.0') {
+        detectedVersion = (await readExecutableFileVersion(executablePath)) || record.version;
+      }
       merged.push({
         ...record,
-        version: winMatch.DisplayVersion || record.version,
-        installLocation:
-          findInstallLocation(
-            winMatch.InstallLocation,
-            winMatch.QuietUninstallString || winMatch.UninstallString
-          ) || record.installLocation,
-        uninstallString: winMatch.QuietUninstallString || winMatch.UninstallString || record.uninstallString,
-        executablePath:
-          record.executablePath ||
-          findExecutableFromDisplayIcon(winMatch.DisplayIcon) ||
-          findExecutableInDir(
-            findInstallLocation(
-              winMatch.InstallLocation,
-              winMatch.QuietUninstallString || winMatch.UninstallString
-            ),
-            record.name
-          ),
+        version: detectedVersion,
+        installLocation,
+        uninstallString,
+        executablePath,
         detectedFromSystem: true,
       });
     } else if (process.platform !== 'win32' || !record.uninstallString) {
-      merged.push(record);
+      // Keep apps Koru installed itself even when no registry entry survived (portable / user installs).
+      let executablePath = record.executablePath;
+      if (!executablePath || !fs.existsSync(executablePath)) {
+        executablePath =
+          (await resolveAppExecutable(
+            {
+              appId: record.appId,
+              name: record.name,
+              installLocation: record.installLocation,
+              executableNames: record.executableNames,
+            },
+            winEntries
+          )) || record.executablePath;
+      }
+      merged.push({
+        ...record,
+        installLocation:
+          record.installLocation && fs.existsSync(record.installLocation)
+            ? record.installLocation
+            : executablePath && fs.existsSync(path.dirname(executablePath))
+            ? path.dirname(executablePath)
+            : record.installLocation,
+        executablePath,
+      });
     }
   }
 
@@ -744,19 +987,31 @@ ipcMain.handle('store:get-installed', async (_event, catalogApps = []) => {
     if (merged.some((r) => r.appId === known.appId)) continue;
     const winMatch = matchWindowsRegistryEntry(winEntries, known.appId, known.name);
     const selfApp = isSelfStoreApp(known.appId, known.name);
+    const executableNames = Array.isArray(known.executableNames) ? known.executableNames : undefined;
+    const nowIso = new Date().toISOString();
+
     if (winMatch) {
       const uninstallString = winMatch.QuietUninstallString || winMatch.UninstallString;
       const installLocation = findInstallLocation(winMatch.InstallLocation, uninstallString);
+      const executablePath =
+        findExecutableFromDisplayIcon(winMatch.DisplayIcon) ||
+        (await resolveAppExecutable(
+          { appId: known.appId, name: known.name, installLocation, executableNames },
+          winEntries
+        ));
+      let detectedVersion =
+        selfApp && app.isPackaged ? app.getVersion() : winMatch.DisplayVersion || '0.0.0';
+      if (!detectedVersion || detectedVersion === '0.0.0') {
+        detectedVersion = (await readExecutableFileVersion(executablePath)) || detectedVersion;
+      }
       merged.push({
         appId: known.appId,
         name: winMatch.DisplayName || known.name,
-        version: selfApp && app.isPackaged ? app.getVersion() : winMatch.DisplayVersion || '0.0.0',
-        installedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        version: detectedVersion,
+        installedAt: nowIso,
+        updatedAt: nowIso,
         installLocation,
-        executablePath:
-          findExecutableFromDisplayIcon(winMatch.DisplayIcon) ||
-          findExecutableInDir(installLocation, known.name),
+        executablePath,
         uninstallString: uninstallString || undefined,
         detectedFromSystem: true,
         sourceMode: 'desktop',
@@ -766,13 +1021,32 @@ ipcMain.handle('store:get-installed', async (_event, catalogApps = []) => {
         appId: known.appId,
         name: known.name,
         version: app.getVersion(),
-        installedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        installedAt: nowIso,
+        updatedAt: nowIso,
         installLocation: path.dirname(process.execPath),
         executablePath: process.execPath,
         detectedFromSystem: true,
         sourceMode: 'desktop',
       });
+    } else {
+      // App installed outside Koru (any language/framework) with no usable uninstall entry.
+      const executablePath = await resolveAppExecutable(
+        { appId: known.appId, name: known.name, executableNames },
+        winEntries
+      );
+      if (executablePath) {
+        merged.push({
+          appId: known.appId,
+          name: known.name,
+          version: (await readExecutableFileVersion(executablePath)) || '0.0.0',
+          installedAt: nowIso,
+          updatedAt: nowIso,
+          installLocation: path.dirname(executablePath),
+          executablePath,
+          detectedFromSystem: true,
+          sourceMode: 'desktop',
+        });
+      }
     }
   }
 
@@ -1294,10 +1568,25 @@ ipcMain.handle('store:install-app', async (event, req) => {
           winMatch.InstallLocation ||
           (perAppCustomDir && fs.existsSync(perAppCustomDir) ? perAppCustomDir : undefined);
         uninstallString = winMatch.QuietUninstallString || winMatch.UninstallString || undefined;
-        executablePath = findExecutableInDir(installLocation, name);
+        executablePath =
+          findExecutableFromDisplayIcon(winMatch.DisplayIcon) ||
+          findExecutableInDir(installLocation, name, req.executableNames);
       } else if (perAppCustomDir && fs.existsSync(perAppCustomDir)) {
         installLocation = perAppCustomDir;
-        executablePath = findExecutableInDir(perAppCustomDir, name);
+        executablePath = findExecutableInDir(perAppCustomDir, name, req.executableNames);
+      }
+
+      // Never persist a record without a launch target when one can be resolved.
+      if (!executablePath) {
+        executablePath = await resolveAppExecutable(
+          {
+            appId,
+            name,
+            installLocation: installLocation || perAppCustomDir || undefined,
+            executableNames: req.executableNames,
+          },
+          winEntries
+        );
       }
     } else if (process.platform === 'linux' && lower.endsWith('.appimage')) {
       const appsDir = effectiveCustomInstallRoot || path.join(app.getPath('home'), 'Applications');
@@ -1318,8 +1607,8 @@ ipcMain.handle('store:install-app', async (event, req) => {
 
     let savedInstallerPath = targetPath;
     if (shouldClean) {
-      await fsp.rm(targetPath, { force: true }).catch(() => {});
-      savedInstallerPath = undefined;
+      const removed = await removeFileWithRetry(targetPath);
+      if (removed) savedInstallerPath = undefined;
     }
 
     const nowIso = new Date().toISOString();
@@ -1385,21 +1674,56 @@ ipcMain.handle('store:install-app', async (event, req) => {
 });
 
 ipcMain.handle('store:launch-app', async (_event, req) => {
-  const { executablePath, installLocation, name } = req;
-  const resolvedExe = executablePath || findExecutableInDir(installLocation, name);
+  const { appId, name, installLocation, launchArgs } = req || {};
+  const resolvedExe = await resolveAppExecutable(req);
+
   if (resolvedExe && fs.existsSync(resolvedExe)) {
-    const child = spawn(resolvedExe, [], {
-      detached: true,
-      stdio: 'ignore',
-    });
-    child.unref();
-    return { launched: true };
+    try {
+      const child = spawn(resolvedExe, Array.isArray(launchArgs) ? launchArgs.map(String) : [], {
+        detached: true,
+        stdio: 'ignore',
+        cwd: fs.existsSync(path.dirname(resolvedExe)) ? path.dirname(resolvedExe) : undefined,
+      });
+      child.unref();
+
+      // Remember the resolved path so later launches/shortcuts never have to guess again.
+      if (appId) {
+        try {
+          const records = await readLocalRegistry();
+          const index = records.findIndex((item) => item.appId === appId);
+          if (index >= 0 && records[index].executablePath !== resolvedExe) {
+            records[index] = {
+              ...records[index],
+              executablePath: resolvedExe,
+              installLocation:
+                records[index].installLocation && fs.existsSync(records[index].installLocation)
+                  ? records[index].installLocation
+                  : path.dirname(resolvedExe),
+            };
+            await writeLocalRegistry(records);
+          }
+        } catch {
+          // Registry sync is best effort
+        }
+      }
+
+      return { launched: true, executablePath: resolvedExe };
+    } catch (err) {
+      return {
+        launched: false,
+        message: `Uygulama başlatılamadı: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
   }
+
   if (installLocation && fs.existsSync(installLocation)) {
     await shell.openPath(installLocation);
-    return { launched: true, message: 'Kurulum klasörü açıldı.' };
+    return { launched: true, message: 'Çalıştırılabilir dosya bulunamadı, kurulum klasörü açıldı.' };
   }
-  return { launched: false, message: 'Çalıştırılabilir dosya bulunamadı.' };
+  return {
+    launched: false,
+    message: 'Çalıştırılabilir dosya bulunamadı. Koru kurulum klasörünü bulamadı; uygulamayı bir kez yeniden kurun.',
+  };
 });
 
 ipcMain.handle('store:uninstall-app', async (event, req) => {
@@ -1560,6 +1884,13 @@ async function findRunningProcesses(req) {
   }
 
   const candidateNames = new Set();
+  if (Array.isArray(req?.processNames)) {
+    for (const hinted of req.processNames) {
+      const clean = String(hinted || '').trim().toLowerCase();
+      if (!clean) continue;
+      candidateNames.add(clean.endsWith('.exe') ? clean : `${clean}.exe`);
+    }
+  }
   if (executablePath) {
     candidateNames.add(path.basename(executablePath).toLowerCase());
   }
@@ -2375,6 +2706,309 @@ ipcMain.handle('store:install-prerequisite', async (event, prereq) => {
     await fsp.rm(partPath, { force: true }).catch(() => {});
     throw err;
   }
+});
+
+const STAGED_UPDATE_DIR = () => path.join(app.getPath('userData'), 'staged-updates');
+
+async function downloadFileToPath(url, destPath, options = {}) {
+  const { expectedSha256, checksumUrl, fileName } = options;
+  await fsp.mkdir(path.dirname(destPath), { recursive: true });
+  const partPath = `${destPath}.part`;
+
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'Koru/1.0 (com.anticvalley.koru)' },
+    redirect: 'follow',
+  });
+  if (!response.ok || !response.body) {
+    throw new Error(`İndirme başarısız (${response.status} ${response.statusText})`);
+  }
+
+  if (currentDownloadSpeedLimitBps === 0) {
+    currentDownloadSpeedLimitBps = readDesktopSettings().downloadSpeedLimitBps;
+  }
+
+  const fileStream = fs.createWriteStream(partPath, { flags: 'w' });
+  const reader = response.body.getReader();
+  let throttleWindowStart = Date.now();
+  let throttleWindowBytes = 0;
+
+  await new Promise((resolve, reject) => {
+    const pump = async () => {
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            fileStream.end(() => resolve());
+            break;
+          }
+          throttleWindowBytes += value.byteLength;
+          if (!fileStream.write(Buffer.from(value))) {
+            await new Promise((resDrain) => fileStream.once('drain', resDrain));
+          }
+          const limitBps = currentDownloadSpeedLimitBps;
+          if (limitBps > 0) {
+            const elapsedWindowMs = Date.now() - throttleWindowStart;
+            const expectedMs = (throttleWindowBytes / limitBps) * 1000;
+            if (expectedMs > elapsedWindowMs) {
+              const waitMs = Math.min(1000, Math.round(expectedMs - elapsedWindowMs));
+              if (waitMs > 0) await sleep(waitMs);
+            }
+            if (Date.now() - throttleWindowStart >= 1000) {
+              throttleWindowStart = Date.now();
+              throttleWindowBytes = 0;
+            }
+          }
+        }
+      } catch (err) {
+        try {
+          fileStream.destroy();
+        } catch {
+          // Ignore
+        }
+        reject(err);
+      }
+    };
+    pump();
+  });
+
+  await fsp.rm(destPath, { force: true }).catch(() => {});
+  await fsp.rename(partPath, destPath);
+
+  let resolvedExpected = normalizeSha256(expectedSha256);
+  if (!resolvedExpected && checksumUrl) {
+    resolvedExpected = await fetchExpectedSha256FromUrl(checksumUrl, fileName || path.basename(destPath));
+  }
+
+  const actualSha256 = await computeFileSha256(destPath);
+  if (resolvedExpected && actualSha256 !== resolvedExpected) {
+    await fsp.rm(destPath, { force: true }).catch(() => {});
+    throw new Error('SHA-256 bütünlük doğrulaması başarısız oldu.');
+  }
+
+  const stat = await fsp.stat(destPath);
+  return {
+    size: stat.size,
+    sha256: actualSha256,
+    sha256Verified: Boolean(resolvedExpected),
+  };
+}
+
+async function readStagedUpdateMeta(appDirPath) {
+  try {
+    const raw = await fsp.readFile(path.join(appDirPath, 'meta.json'), 'utf8');
+    const meta = JSON.parse(raw);
+    if (!meta || typeof meta.stagedPath !== 'string') return null;
+    if (!fs.existsSync(meta.stagedPath)) return null;
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+ipcMain.handle('store:stage-update', async (_event, req) => {
+  const { appId, name, version, downloadUrl, fileName, expectedSha256, checksumUrl } = req || {};
+  if (!appId || !downloadUrl) {
+    throw new Error('Arka plan güncellemesi için eksik bilgi.');
+  }
+
+  const safeAppDir = String(appId).replace(/[^A-Za-z0-9._-]/g, '_');
+  const appDir = path.join(STAGED_UPDATE_DIR(), safeAppDir);
+  const safeName = String(fileName || `${appId}-${version}.bin`).replace(/[^A-Za-z0-9._-]/g, '_');
+  const stagedPath = path.join(appDir, safeName);
+
+  const existingMeta = await readStagedUpdateMeta(appDir);
+  if (existingMeta && existingMeta.version === version && existingMeta.stagedPath === stagedPath) {
+    return existingMeta;
+  }
+
+  await fsp.rm(appDir, { recursive: true, force: true }).catch(() => {});
+  await fsp.mkdir(appDir, { recursive: true });
+
+  const result = await downloadFileToPath(downloadUrl, stagedPath, {
+    expectedSha256,
+    checksumUrl,
+    fileName: safeName,
+  });
+
+  const meta = {
+    appId,
+    name: String(name || appId),
+    version,
+    fileName: safeName,
+    stagedPath,
+    size: result.size,
+    sha256: result.sha256,
+    sha256Verified: result.sha256Verified,
+    stagedAt: new Date().toISOString(),
+  };
+  await fsp.writeFile(path.join(appDir, 'meta.json'), JSON.stringify(meta, null, 2), 'utf8');
+  return meta;
+});
+
+ipcMain.handle('store:get-staged-updates', async () => {
+  const root = STAGED_UPDATE_DIR();
+  let dirs = [];
+  try {
+    dirs = await fsp.readdir(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const list = [];
+  for (const dir of dirs) {
+    if (!dir.isDirectory()) continue;
+    const meta = await readStagedUpdateMeta(path.join(root, dir.name));
+    if (meta) list.push(meta);
+  }
+  return list;
+});
+
+ipcMain.handle('store:discard-staged-update', async (_event, appId) => {
+  const safeAppDir = String(appId || '').replace(/[^A-Za-z0-9._-]/g, '_');
+  if (!safeAppDir) return { removed: false };
+  await fsp.rm(path.join(STAGED_UPDATE_DIR(), safeAppDir), { recursive: true, force: true }).catch(() => {});
+  return { removed: true };
+});
+
+ipcMain.handle('store:apply-staged-update', async (_event, req) => {
+  const { appId, name, version, stagedPath, fileName, silent = false, launchArgs } = req || {};
+  if (!stagedPath || !fs.existsSync(stagedPath)) {
+    throw new Error('Hazırlanan güncelleme dosyası bulunamadı.');
+  }
+
+  const lower = String(stagedPath).toLowerCase();
+  if (process.platform === 'win32') {
+    if (lower.endsWith('.msi')) {
+      const args = ['/i', stagedPath];
+      if (silent) args.push('/qn', '/norestart');
+      await runCommandAsync('msiexec.exe', args, { silent });
+    } else if (lower.endsWith('.exe')) {
+      await runCommandAsync(stagedPath, silent ? ['/S'] : [], { silent });
+    } else {
+      await shell.openPath(stagedPath);
+    }
+  } else if (process.platform === 'linux' && lower.endsWith('.appimage')) {
+    const records = await readLocalRegistry();
+    const previous = records.find((item) => item.appId === appId);
+    if (previous?.executablePath) {
+      await fsp.copyFile(stagedPath, previous.executablePath).catch(() => {});
+      await fsp.chmod(previous.executablePath, 0o755).catch(() => {});
+    }
+  } else {
+    await shell.openPath(stagedPath);
+  }
+
+  await sleep(1200);
+
+  const winEntries = await scanWindowsUninstallRegistry();
+  const winMatch = matchWindowsRegistryEntry(winEntries, appId, name);
+  const uninstallString = winMatch?.QuietUninstallString || winMatch?.UninstallString || undefined;
+  const executablePath = await resolveAppExecutable(
+    { appId, name, executableNames: req?.executableNames },
+    winEntries
+  );
+  const installLocation =
+    findInstallLocation(winMatch?.InstallLocation, uninstallString) ||
+    (executablePath ? path.dirname(executablePath) : undefined);
+
+  const nowIso = new Date().toISOString();
+  const existing = await readLocalRegistry();
+  const previous = existing.find((item) => item.appId === appId);
+  const record = {
+    appId,
+    name: name || previous?.name || appId,
+    version,
+    previousVersion:
+      previous?.version && previous.version !== version ? previous.version : previous?.previousVersion,
+    installedAt: previous?.installedAt || nowIso,
+    updatedAt: nowIso,
+    installLocation: installLocation || previous?.installLocation,
+    executablePath: executablePath || previous?.executablePath,
+    uninstallString: uninstallString || previous?.uninstallString,
+    sha256Verified: true,
+    verifiedAt: nowIso,
+    detectedFromSystem: Boolean(uninstallString) || Boolean(previous?.detectedFromSystem),
+    sourceMode: 'desktop',
+  };
+
+  const next = existing.filter((item) => item.appId !== appId);
+  next.push(record);
+  await writeLocalRegistry(next).catch(() => {});
+
+  const shouldCleanStaged = readDesktopSettings().autoCleanInstallers;
+  if (shouldCleanStaged) {
+    await removeFileWithRetry(stagedPath);
+  }
+  const safeAppDir = String(appId).replace(/[^A-Za-z0-9._-]/g, '_');
+  await fsp
+    .rm(path.join(STAGED_UPDATE_DIR(), safeAppDir), { recursive: true, force: true })
+    .catch(() => {});
+
+  return record;
+});
+
+ipcMain.handle('store:read-directory', async (_event, rawPath) => {
+  const requested = typeof rawPath === 'string' ? rawPath.trim() : '';
+  const target = requested ? path.resolve(requested) : app.getPath('home');
+  const roots = [];
+  if (process.platform === 'win32') {
+    for (const letter of 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('')) {
+      const drive = `${letter}:\\`;
+      try {
+        if (fs.existsSync(drive)) roots.push({ name: `${letter}:`, path: drive });
+      } catch {
+        // Ignore unreadable drive
+      }
+    }
+  } else {
+    roots.push({ name: '/', path: '/' });
+  }
+
+  let entries = [];
+  try {
+    const dirents = await fsp.readdir(target, { withFileTypes: true });
+    entries = dirents
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          !entry.name.startsWith('$') &&
+          entry.name !== 'System Volume Information' &&
+          entry.name !== 'node_modules'
+      )
+      .map((entry) => ({ name: entry.name, path: path.join(target, entry.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
+      .slice(0, 500);
+  } catch (err) {
+    throw new Error(`Klasör okunamadı: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  const parent = path.dirname(target);
+  return {
+    path: target,
+    parent: parent && parent !== target ? parent : null,
+    entries,
+    roots,
+    quickAccess: [
+      { name: 'Masaüstü', path: app.getPath('desktop') },
+      { name: 'Belgeler', path: app.getPath('documents') },
+      { name: 'İndirilenler', path: app.getPath('downloads') },
+      { name: 'Kullanıcı Profili', path: app.getPath('home') },
+    ],
+  };
+});
+
+ipcMain.handle('store:create-directory', async (_event, req) => {
+  const parent = String(req?.parent || '').trim();
+  const rawName = String(req?.name || '').trim();
+  if (!parent || !rawName) {
+    throw new Error('Klasör adı geçersiz.');
+  }
+  const name = rawName.replace(/[<>:"/\\|?*]+/g, '').trim();
+  if (!name) {
+    throw new Error('Klasör adı geçersiz.');
+  }
+  const target = path.join(parent, name);
+  await fsp.mkdir(target, { recursive: true });
+  return { path: target };
 });
 
 ipcMain.handle('store:get-downloads-cache-info', async () => {

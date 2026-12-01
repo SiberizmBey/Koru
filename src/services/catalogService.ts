@@ -146,6 +146,18 @@ async function fetchGitHubBundle(repoSlug: string): Promise<GitHubRepoBundle> {
   return fetchJsonSmart<GitHubRepoBundle>(`/api/github/repo?repo=${encodeURIComponent(repoSlug)}`);
 }
 
+function normalizeNameHints(value: unknown): string[] | undefined {
+  const raw = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+    ? value.split(/[,;\n]+/)
+    : [];
+  const cleaned = raw
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter((item): item is string => Boolean(item));
+  return cleaned.length > 0 ? Array.from(new Set(cleaned)) : undefined;
+}
+
 function parseDownloadableFlag(value: unknown): boolean | undefined {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'string') {
@@ -459,6 +471,14 @@ function mapBundleToStoreApp(
     requirements,
   });
 
+  const executableNames = normalizeNameHints(override?.executables || manifest.executables);
+  const processNames = normalizeNameHints(override?.processNames || manifest.processNames);
+  const launchArgs = Array.isArray(override?.launchArgs)
+    ? override.launchArgs.filter((arg): arg is string => typeof arg === 'string')
+    : Array.isArray(manifest.launchArgs)
+    ? manifest.launchArgs.filter((arg): arg is string => typeof arg === 'string')
+    : undefined;
+
   const pkgDepNames = Object.keys({
     ...(pkg.dependencies || {}),
     ...(pkg.devDependencies || {}),
@@ -514,6 +534,9 @@ function mapBundleToStoreApp(
     runtimeHints: runtimeHints.size > 0 ? Array.from(runtimeHints) : undefined,
     requirementsInferred: !requirements,
     permissionsInferred: permissions.length === 0,
+    executableNames,
+    processNames,
+    launchArgs,
     tags:
       override?.tags ||
       manifest.tags ||
@@ -595,6 +618,11 @@ function mapDirectEntryToStoreApp(
     prerequisites: directPrerequisites.length > 0 ? directPrerequisites : undefined,
     requirementsInferred: !entry.requirements,
     permissionsInferred: directPermissions.length === 0,
+    executableNames: normalizeNameHints(entry.executables),
+    processNames: normalizeNameHints(entry.processNames),
+    launchArgs: Array.isArray(entry.launchArgs)
+      ? entry.launchArgs.filter((arg): arg is string => typeof arg === 'string')
+      : undefined,
     tags: entry.tags || ['Doğrudan Paket'],
     latestVersion: version,
     latestRelease: release,

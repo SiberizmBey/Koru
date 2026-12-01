@@ -114,6 +114,8 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
     pauseTask,
     resumeTask,
     cancelTask,
+    stagedUpdates,
+    applyStagedUpdate,
   } = useStore();
 
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
@@ -381,12 +383,17 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          const staged = stagedUpdates[app.id];
+                          if (staged) {
+                            void applyStagedUpdate(app.id);
+                            return;
+                          }
                           void runWithProcessGuard(app, 'Güncelleme', () => updateApp(app));
                         }}
                         className="px-4 py-1.5 rounded-full text-xs font-bold btn-primary-koza hover:opacity-90 flex items-center gap-1.5 cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Güncelle</span>
+                        <span>{stagedUpdates[app.id] ? 'Yeniden Başlat ve Uygula' : 'Güncelle'}</span>
                       </button>
                     )}
                   </div>
@@ -595,6 +602,10 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
                             onClick={(e) => {
                               e.stopPropagation();
                               if (!isDownloadable) return;
+                              if (stagedUpdates[app.id]) {
+                                void applyStagedUpdate(app.id);
+                                return;
+                              }
                               void runWithProcessGuard(app, 'Güncelleme', () => updateApp(app));
                             }}
                             className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
@@ -604,7 +615,13 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
                             }`}
                           >
                             {!isDownloadable ? <Ban className="w-3.5 h-3.5" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                            <span>{!isDownloadable ? 'İndirilemez' : 'Güncelle'}</span>
+                            <span>
+                              {!isDownloadable
+                                ? 'İndirilemez'
+                                : stagedUpdates[app.id]
+                                ? 'Yeniden Başlat ve Uygula'
+                                : 'Güncelle'}
+                            </span>
                           </button>
                         )}
                         <button

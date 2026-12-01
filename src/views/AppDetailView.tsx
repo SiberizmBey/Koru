@@ -98,6 +98,9 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
     stopAppProcesses,
     installApp,
     updateApp,
+    stagedUpdates,
+    applyStagedUpdate,
+    discardStagedUpdate,
     reinstallApp,
     rollbackApp,
     uninstallApp,
@@ -241,6 +244,7 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
     [app, platformInfo]
   );
   const hasUpdate = Boolean(installed && isUpdateAvailable(installed.version, effectiveLatestVersion));
+  const staged = stagedUpdates[app.id];
   const overviewDiffSummary = useMemo(
     () =>
       buildChangelogRangeSummary(app.releases, {
@@ -612,6 +616,10 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                         disabled={!isDownloadable}
                         onClick={() => {
                           if (!isDownloadable) return;
+                          if (staged) {
+                            void applyStagedUpdate(app.id);
+                            return;
+                          }
                           void runWithProcessGuard('Güncelleme', () => updateApp(app));
                         }}
                         className={`px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
@@ -626,8 +634,24 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                           <RefreshCw className="w-3.5 h-3.5" />
                         )}
                         <span className="tabular-nums">
-                          {!isDownloadable ? 'İndirilemez' : `Güncelle · v${effectiveLatestVersion}`}
+                          {!isDownloadable
+                            ? 'İndirilemez'
+                            : staged
+                            ? `Yeniden Başlat ve Uygula · v${staged.version}`
+                            : `Güncelle · v${effectiveLatestVersion}`}
                         </span>
+                      </button>
+                    )}
+
+                    {staged && hasUpdate && (
+                      <button
+                        type="button"
+                        onClick={() => void discardStagedUpdate(app.id)}
+                        title="Arka planda indirilen güncellemeyi sil"
+                        className="px-3 py-2.5 rounded-full bg-inner hover:bg-card-hover text-xs font-semibold text-secondary hover:text-primary flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Vazgeç</span>
                       </button>
                     )}
 

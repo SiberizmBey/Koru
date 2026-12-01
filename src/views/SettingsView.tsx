@@ -1,5 +1,6 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import {
+  Settings2,
   Sparkles,
   Moon,
   Sun,
@@ -27,7 +28,9 @@ import {
   AlertCircle,
   Gauge,
   RotateCcw,
+  X,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useTheme, ACCENT_PALETTES } from '../context/ThemeContext';
 import { useStore } from '../context/StoreContext';
 import { Footer } from '../components/Footer';
@@ -43,8 +46,115 @@ import type {
 } from '../types';
 import type { DesktopWindowCloseBehavior } from '../types/electron';
 
+type SettingsTab = 'general' | 'install' | 'notifications' | 'system' | 'appearance' | 'advanced';
+
+const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode; description: string }> = [
+  {
+    id: 'general',
+    label: 'Genel',
+    icon: <Settings2 className="w-3.5 h-3.5" />,
+    description:
+      'Kurulum motorunu, arka plan güncellemelerini ve temel çalışma tercihlerini yönetin.',
+  },
+  {
+    id: 'install',
+    label: 'Kurulum',
+    icon: <HardDriveDownload className="w-3.5 h-3.5" />,
+    description: 'İndirme önbelleği, hız limiti ve yükleyici temizliği gibi kurulum davranışları.',
+  },
+  {
+    id: 'notifications',
+    label: 'Bildirimler',
+    icon: <Bell className="w-3.5 h-3.5" />,
+    description: 'Sistem bildirimlerini ve uygulama içi uyarıları özelleştirin.',
+  },
+  {
+    id: 'system',
+    label: 'Sistem',
+    icon: <Power className="w-3.5 h-3.5" />,
+    description: 'Otomatik başlatma, sistem tepsisi ve pencere kapatma davranışı.',
+  },
+  {
+    id: 'appearance',
+    label: 'Görünüm',
+    icon: <Sparkles className="w-3.5 h-3.5" />,
+    description: 'Tasarım dili, renk teması ve aksan rengi tercihleri.',
+  },
+  {
+    id: 'advanced',
+    label: 'Gelişmiş',
+    icon: <Layers className="w-3.5 h-3.5" />,
+    description: 'GitHub erişimi, profil yedekleme ve gelişmiş araçlar.',
+  },
+];
+
+function SettingsSection({
+  icon,
+  title,
+  description,
+  actions,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-modal border border-subtle flex items-center justify-center shrink-0 accent-text">
+            {icon}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-primary">{title}</h2>
+            <p className="text-xs text-muted">{description}</p>
+          </div>
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+        disabled ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+      } ${checked ? 'bg-accent border-accent' : 'bg-card border-subtle'}`}
+    >
+      <span
+        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+          checked ? 'translate-x-5' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  );
+}
+
 export function SettingsView() {
-  const { activeTheme, resolvedTheme, setTheme, activeAccent, setAccent, activeUIStyle, setUIStyle } = useTheme();
+  const { activeTheme, resolvedTheme, setTheme, activeAccent, setAccent, activeUIStyle, setUIStyle } =
+    useTheme();
   const {
     platformInfo,
     installMode,
@@ -62,10 +172,14 @@ export function SettingsView() {
     showTrayIcon,
     closeBehavior,
     autoCleanInstallers,
+    backgroundUpdatesEnabled,
+    stagedUpdates,
+    stagingAppIds,
     downloadsCache,
     isLoadingCache,
     setDesktopNotificationsEnabled,
     setInAppNotificationsEnabled,
+    setBackgroundUpdatesEnabled,
     requestNotificationPermission,
     sendTestNotification,
     toggleAutostart,
@@ -82,11 +196,14 @@ export function SettingsView() {
     setAskDownloadDirOnInstall,
     refreshDownloadsCache,
     clearDownloadsCache,
+    applyStagedUpdate,
+    discardStagedUpdate,
     exportStoreProfile,
     importStoreProfile,
     restoreProfileApps,
   } = useStore();
 
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [cacheNotice, setCacheNotice] = useState<string | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -176,317 +293,378 @@ export function SettingsView() {
       ? 'Bu Ortamda Desteklenmiyor'
       : 'İzin Bekleniyor';
 
+  const stagedEntries = Object.values(stagedUpdates);
+  const activeTabMeta = SETTINGS_TABS.find((tab) => tab.id === activeTab) || SETTINGS_TABS[0];
+
   return (
-    <div className="w-full flex flex-col justify-between min-h-full gap-8">
-      <div className="w-full space-y-6">
-        {githubTokenStatusLoaded && githubTokenConfigured && <GitHubTokenCard />}
-
-        {/* Store & Installer Preferences */}
-        <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-modal border border-subtle flex items-center justify-center">
-                <HardDriveDownload className="w-6 h-6 accent-text" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-primary">Koru Kurulum Motoru</h2>
-                <p className="text-xs text-muted">
-                  Paket: <span className="font-mono text-secondary">{platformInfo.packageId}</span> · Katalog:{' '}
-                  <span className="font-mono text-secondary">{officialSource.value}</span>
-                </p>
-              </div>
+    <div className="w-full flex flex-col justify-between min-h-full gap-6">
+      <div className="w-full space-y-5">
+        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="rounded-2xl border accent-border accent-subtle p-2.5 accent-text">
+              <Settings2 className="h-5 w-5" />
             </div>
-
-            {platformInfo.isDesktop && (
-              <button
-                type="button"
-                onClick={() => void window.anticStoreDesktop?.openDownloadsFolder()}
-                className="px-4 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover text-xs font-semibold text-primary flex items-center gap-1.5 cursor-pointer"
-              >
-                <FolderOpen className="w-3.5 h-3.5 accent-text" />
-                <span>İndirilen Paketleri Aç</span>
-              </button>
-            )}
+            <div>
+              <h1 className="text-xl font-bold text-primary">Ayarlar</h1>
+              <p className="mt-1 text-xs text-muted max-w-2xl">{activeTabMeta.description}</p>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            {[
-              {
-                id: 'interactive' as InstallMode,
-                title: 'Standart Kurulum Sihirbazı',
-                desc: 'Kurulum ve kaldırma işlemlerinde uygulamanın kendi kurulum penceresi açılır.',
-              },
-              {
-                id: 'silent' as InstallMode,
-                title: 'Sessiz Arka Plan Kurulumu (/S)',
-                desc: 'Destekleyen NSIS/MSI paketlerini masaüstü uygulamasında sessiz parametrelerle kurar.',
-              },
-            ].map((mode) => {
-              const selected = installMode === mode.id;
+          <div
+            role="tablist"
+            aria-label="Ayar Kategorileri"
+            className="koza-nav-capsule flex items-center gap-1 p-1.5 rounded-full bg-island border border-subtle shadow-sm overflow-x-auto no-scrollbar max-w-full"
+          >
+            {SETTINGS_TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
               return (
                 <button
-                  key={mode.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setInstallMode(mode.id)}
-                  style={selected ? { borderColor: 'var(--accent)' } : undefined}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                    selected
-                      ? 'accent-subtle shadow-sm'
-                      : 'border-subtle bg-inner/60 hover:bg-card-hover'
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-colors duration-200 select-none whitespace-nowrap shrink-0 cursor-pointer outline-none ${
+                    isActive ? 'text-white font-bold' : 'text-secondary hover:text-primary hover:bg-card-hover/40'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-xs text-primary">{mode.title}</span>
-                    {selected && <Check className="w-4 h-4 accent-text" />}
-                  </div>
-                  <p className="text-[11px] text-muted leading-relaxed">{mode.desc}</p>
+                  {isActive && (
+                    <motion.div
+                      layoutId="settingsTabIndicator"
+                      className="absolute inset-0 rounded-full shadow-sm nav-indicator"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                  </span>
                 </button>
               );
             })}
           </div>
+        </header>
 
-          <div className="p-4 rounded-2xl bg-inner/60 border border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 accent-text shrink-0" />
-                <span className="text-xs font-bold text-primary">Varsayılan Kurulum Dizini</span>
-              </div>
-              <p
-                title={customInstallDir || 'Sistem Varsayılanı'}
-                className="text-[11px] font-mono text-secondary truncate"
-              >
-                {customInstallDir || 'Sistem Varsayılanı (Uygulama Yükleyicisi)'}
-              </p>
-              <p className="text-[10px] text-muted leading-relaxed">
-                Özel bir klasör seçildiğinde kurulum paketlerine her uygulama için alt klasör yönlendirilir (NSIS: /D=, MSI: INSTALLDIR=).
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {platformInfo.isDesktop && (
-                <button
-                  type="button"
-                  onClick={() => void chooseCustomInstallDir()}
-                  className="px-3.5 py-2 rounded-full bg-card border border-subtle hover:bg-card-hover text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <FolderOpen className="w-3.5 h-3.5 accent-text" />
-                  <span>Klasör Seç</span>
-                </button>
-              )}
-              {customInstallDir && (
-                <button
-                  type="button"
-                  onClick={() => void setCustomInstallDir('')}
-                  className="px-3.5 py-2 rounded-full bg-card border border-subtle hover:bg-card-hover text-xs font-semibold text-secondary hover:text-primary inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Varsayılana Sıfırla</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Downloads Cache & Cleanup */}
-        <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-modal border border-subtle flex items-center justify-center shrink-0">
-                <HardDrive className="w-6 h-6 accent-text" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-primary">İndirme Önbelleği ve Depolama</h2>
-                <p className="text-xs text-muted">
-                  İndirilen kurulum dosyalarının disk kullanımını inceleyin ve önbelleği yönetin.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={isLoadingCache || !platformInfo.isDesktop}
-                onClick={() => void refreshDownloadsCache()}
-                className="px-3.5 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingCache ? 'animate-spin' : ''}`} />
-                <span>Yenile</span>
-              </button>
-              <button
-                type="button"
-                disabled={clearingCache || !platformInfo.isDesktop || !downloadsCache || downloadsCache.fileCount === 0}
-                onClick={() => void handleClearCache()}
-                className="px-4 py-2 rounded-full border border-red-500/35 bg-red-500/10 hover:bg-red-500/20 text-xs font-bold text-red-400 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{clearingCache ? 'Temizleniyor...' : 'Önbelleği Temizle'}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-2xl bg-inner/60 border border-subtle">
-              <span className="text-[11px] text-muted block">Önbellekteki Dosya</span>
-              <span className="text-sm font-bold font-mono tabular-nums text-primary mt-0.5 block">
-                {platformInfo.isDesktop ? `${downloadsCache?.fileCount ?? 0} dosya` : 'Masaüstü modunda'}
-              </span>
-            </div>
-            <div className="p-3.5 rounded-2xl bg-inner/60 border border-subtle">
-              <span className="text-[11px] text-muted block">Toplam Disk Kullanımı</span>
-              <span className="text-sm font-bold font-mono tabular-nums text-primary mt-0.5 block">
-                {platformInfo.isDesktop ? formatBytes(downloadsCache?.totalBytes ?? 0) : '—'}
-              </span>
-            </div>
-            <div className="p-3.5 rounded-2xl bg-inner/60 border border-subtle min-w-0">
-              <span className="text-[11px] text-muted block">İndirme Klasörü</span>
-              <span
-                title={downloadsCache?.downloadsDir || platformInfo.downloadsDir || ''}
-                className="text-[11px] font-mono text-secondary mt-1 block truncate"
-              >
-                {downloadsCache?.downloadsDir || platformInfo.downloadsDir || 'Tarayıcı İndirmeleri'}
-              </span>
-            </div>
-          </div>
-
-          <label className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-inner/60 border border-subtle cursor-pointer">
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 accent-text shrink-0" />
-                <span className="text-xs font-semibold text-primary">Her İndirmede Sor</span>
-              </div>
-              <span className="text-[11px] text-muted block leading-relaxed">
-                Yeni uygulama indirirken kurulum paketinin nereye kaydedileceğini seçmenizi ister. Güncellemeler ve otomatik güncellemeler bundan etkilenmez; özel klasöre indirilen dosyalar otomatik silinmez.
-              </span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={askDownloadDirOnInstall}
-              aria-label="Her indirmede nereye indirileceğini sor"
-              onClick={() => void setAskDownloadDirOnInstall(!askDownloadDirOnInstall)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                askDownloadDirOnInstall ? 'bg-accent border-accent' : 'bg-card border-subtle'
-              }`}
+        {activeTab === 'general' && (
+          <>
+            <SettingsSection
+              icon={<HardDriveDownload className="w-6 h-6" />}
+              title="Koru Kurulum Motoru"
+              description={`Paket: ${platformInfo.packageId} · Katalog: ${officialSource.value}`}
+              actions={
+                platformInfo.isDesktop ? (
+                  <button
+                    type="button"
+                    onClick={() => void window.anticStoreDesktop?.openDownloadsFolder()}
+                    className="px-4 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover text-xs font-semibold text-primary flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5 accent-text" />
+                    <span>İndirilen Paketleri Aç</span>
+                  </button>
+                ) : undefined
+              }
             >
-              <span
-                className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                  askDownloadDirOnInstall ? 'translate-x-5' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  {
+                    id: 'interactive' as InstallMode,
+                    title: 'Standart Kurulum Sihirbazı',
+                    desc: 'Kurulum ve kaldırma işlemlerinde uygulamanın kendi kurulum penceresi açılır.',
+                  },
+                  {
+                    id: 'silent' as InstallMode,
+                    title: 'Sessiz Arka Plan Kurulumu (/S)',
+                    desc: 'Destekleyen NSIS/MSI paketlerini masaüstü uygulamasında sessiz parametrelerle kurar.',
+                  },
+                ].map((mode) => {
+                  const selected = installMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setInstallMode(mode.id)}
+                      style={selected ? { borderColor: 'var(--accent)' } : undefined}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        selected
+                          ? 'accent-subtle shadow-sm'
+                          : 'border-subtle bg-inner/60 hover:bg-card-hover'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-bold text-xs text-primary">{mode.title}</span>
+                        {selected && <Check className="w-4 h-4 accent-text" />}
+                      </div>
+                      <p className="text-[11px] text-muted leading-relaxed">{mode.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
 
-          {cacheNotice && (
-            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{cacheNotice}</span>
-            </div>
-          )}
+              <div className="p-4 rounded-2xl bg-inner/60 border border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <FolderOpen className="w-4 h-4 accent-text shrink-0" />
+                    <span className="text-xs font-bold text-primary">Varsayılan Kurulum Dizini</span>
+                  </div>
+                  <p
+                    title={customInstallDir || 'Sistem Varsayılanı'}
+                    className="text-[11px] font-mono text-secondary truncate"
+                  >
+                    {customInstallDir || 'Sistem Varsayılanı (Uygulama Yükleyicisi)'}
+                  </p>
+                  <p className="text-[10px] text-muted leading-relaxed">
+                    Özel bir klasör seçildiğinde kurulum paketlerine her uygulama için alt klasör yönlendirilir (NSIS: /D=, MSI: INSTALLDIR=).
+                  </p>
+                </div>
 
-          <div className="p-4 rounded-2xl bg-inner/60 border border-subtle space-y-3">
-            <div className="flex items-start gap-2.5">
-              <Gauge className="w-4 h-4 accent-text shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <span className="text-xs font-semibold text-primary block">İndirme Hız Limiti</span>
-                <span className="text-[11px] text-muted block leading-relaxed">
-                  Diğer ağ trafiğinizi etkilememek için Koru indirmelerine anlık bant genişliği sınırı koyabilirsiniz.
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {platformInfo.isDesktop && (
+                    <button
+                      type="button"
+                      onClick={() => void chooseCustomInstallDir()}
+                      className="px-3.5 py-2 rounded-full bg-card border border-subtle hover:bg-card-hover text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 accent-text" />
+                      <span>Klasör Seç</span>
+                    </button>
+                  )}
+                  {customInstallDir && (
+                    <button
+                      type="button"
+                      onClick={() => void setCustomInstallDir('')}
+                      className="px-3.5 py-2 rounded-full bg-card border border-subtle hover:bg-card-hover text-xs font-semibold text-secondary hover:text-primary inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Varsayılana Sıfırla</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </SettingsSection>
+
+            <SettingsSection
+              icon={<RefreshCw className="w-6 h-6" />}
+              title="Sessiz Arka Plan Güncellemesi"
+              description="GitHub Releases üzerinden yeni sürüm yakalandığında paket arka planda indirilir."
+              actions={
+                <ToggleSwitch
+                  checked={backgroundUpdatesEnabled}
+                  label="Sessiz arka plan güncellemesi"
+                  onChange={() => void setBackgroundUpdatesEnabled(!backgroundUpdatesEnabled)}
+                />
+              }
+            >
+              <p className="text-[11px] text-muted leading-relaxed">
+                Güncelleme indirildiğinde hiçbir şey otomatik olarak kurulmaz. Kurulu uygulamada yalnızca{' '}
+                <span className="font-semibold text-primary">“Yeniden Başlat ve Uygula”</span> düğmesi gösterilir;
+                uygulama kapatılır, güncelleme kurulur ve yeniden açılır.
+              </p>
+
+              {stagedEntries.length === 0 ? (
+                <div className="p-3.5 rounded-2xl bg-inner/60 border border-subtle text-[11px] text-muted">
+                  {stagingAppIds.length > 0
+                    ? `${stagingAppIds.length} güncelleme arka planda indiriliyor...`
+                    : 'Hazırlanmış güncelleme yok. Yeni sürüm bulunduğunda burada listelenir.'}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {stagedEntries.map((staged) => (
+                    <div
+                      key={staged.appId}
+                      className="p-3.5 rounded-2xl bg-inner/60 border border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-primary block truncate">{staged.name}</span>
+                        <span className="text-[11px] font-mono text-muted tabular-nums block">
+                          v{staged.version} · {formatBytes(staged.size)}
+                          {staged.sha256Verified ? ' · SHA-256 doğrulandı' : ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void applyStagedUpdate(staged.appId)}
+                          className="px-3.5 py-1.5 rounded-full text-[11px] font-bold btn-primary-koza hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          <span>Yeniden Başlat ve Uygula</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void discardStagedUpdate(staged.appId)}
+                          title="İndirilen güncellemeyi sil"
+                          className="p-1.5 rounded-full bg-card border border-subtle hover:bg-card-hover text-secondary hover:text-red-400 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SettingsSection>
+          </>
+        )}
+
+        {activeTab === 'install' && (
+          <SettingsSection
+            icon={<HardDrive className="w-6 h-6" />}
+            title="İndirme Önbelleği ve Depolama"
+            description="İndirilen kurulum dosyalarının disk kullanımını inceleyin ve önbelleği yönetin."
+            actions={
+              <>
+                <button
+                  type="button"
+                  disabled={isLoadingCache || !platformInfo.isDesktop}
+                  onClick={() => void refreshDownloadsCache()}
+                  className="px-3.5 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingCache ? 'animate-spin' : ''}`} />
+                  <span>Yenile</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingCache || !platformInfo.isDesktop || !downloadsCache || downloadsCache.fileCount === 0}
+                  onClick={() => void handleClearCache()}
+                  className="px-4 py-2 rounded-full border border-red-500/35 bg-red-500/10 hover:bg-red-500/20 text-xs font-bold text-red-400 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{clearingCache ? 'Temizleniyor...' : 'Önbelleği Temizle'}</span>
+                </button>
+              </>
+            }
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-2xl bg-inner/60 border border-subtle">
+                <span className="text-[11px] text-muted block">Önbellekteki Dosya</span>
+                <span className="text-sm font-bold font-mono tabular-nums text-primary mt-0.5 block">
+                  {platformInfo.isDesktop ? `${downloadsCache?.fileCount ?? 0} dosya` : 'Masaüstü modunda'}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-inner/60 border border-subtle">
+                <span className="text-[11px] text-muted block">Toplam Disk Kullanımı</span>
+                <span className="text-sm font-bold font-mono tabular-nums text-primary mt-0.5 block">
+                  {platformInfo.isDesktop ? formatBytes(downloadsCache?.totalBytes ?? 0) : '—'}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-inner/60 border border-subtle min-w-0">
+                <span className="text-[11px] text-muted block">İndirme Klasörü</span>
+                <span
+                  title={downloadsCache?.downloadsDir || platformInfo.downloadsDir || ''}
+                  className="text-[11px] font-mono text-secondary mt-1 block truncate"
+                >
+                  {downloadsCache?.downloadsDir || platformInfo.downloadsDir || 'Tarayıcı İndirmeleri'}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { label: 'Sınırsız', bps: 0 },
-                { label: '2 MB/sn', bps: 2 * 1024 * 1024 },
-                { label: '5 MB/sn', bps: 5 * 1024 * 1024 },
-                { label: '10 MB/sn', bps: 10 * 1024 * 1024 },
-                { label: '25 MB/sn', bps: 25 * 1024 * 1024 },
-              ].map((preset) => {
-                const selected = downloadSpeedLimitBps === preset.bps;
-                return (
-                  <button
-                    key={preset.bps}
-                    type="button"
-                    onClick={() => void setDownloadSpeedLimit(preset.bps)}
-                    style={selected ? { borderColor: 'var(--accent)' } : undefined}
-                    className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer tabular-nums ${
-                      selected
-                        ? 'accent-subtle accent-text font-bold shadow-sm'
-                        : 'border-subtle bg-card hover:bg-card-hover text-secondary hover:text-primary'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <label className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-inner/60 border border-subtle cursor-pointer">
-            <div className="min-w-0">
-              <span className="text-xs font-semibold text-primary block">
-                Kurulum Sonrası Yükleyiciyi Otomatik Sil
-              </span>
-              <span className="text-[11px] text-muted block leading-relaxed">
-                Başarılı kurulum veya güncellemeden sonra indirilen setup dosyasını otomatik kaldırarak disk alanı tasarrufu sağlar.
-              </span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoCleanInstallers}
-              aria-label="Kurulum sonrası yükleyiciyi otomatik sil"
-              onClick={() => void setAutoCleanInstallers(!autoCleanInstallers)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                autoCleanInstallers ? 'bg-accent border-accent' : 'bg-card border-subtle'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                  autoCleanInstallers ? 'translate-x-5' : 'translate-x-1'
-                }`}
+            <label className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-inner/60 border border-subtle cursor-pointer">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <FolderOpen className="w-4 h-4 accent-text shrink-0" />
+                  <span className="text-xs font-semibold text-primary">Her İndirmede Sor</span>
+                </div>
+                <span className="text-[11px] text-muted block leading-relaxed">
+                  Yeni uygulama indirirken kurulum paketinin nereye kaydedileceğini seçmenizi ister. Güncellemeler ve otomatik güncellemeler bundan etkilenmez; özel klasöre indirilen dosyalar otomatik silinmez.
+                </span>
+              </div>
+              <ToggleSwitch
+                checked={askDownloadDirOnInstall}
+                label="Her indirmede nereye indirileceğini sor"
+                onChange={() => void setAskDownloadDirOnInstall(!askDownloadDirOnInstall)}
               />
-            </button>
-          </label>
-        </div>
+            </label>
 
-        {/* Permissions: Notifications & Autostart */}
-        <div className="p-6 rounded-3xl bg-card border border-subtle space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-modal border border-subtle flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-6 h-6 accent-text" />
+            {cacheNotice && (
+              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{cacheNotice}</span>
               </div>
-              <div>
-                <h2 className="text-base font-bold text-primary">İzinler ve Başlangıç</h2>
-                <p className="text-xs text-muted">
-                  Bildirim tercihlerini ve sistem açılışında otomatik başlatma izinlerini yönetin.
-                </p>
+            )}
+
+            <div className="p-4 rounded-2xl bg-inner/60 border border-subtle space-y-3">
+              <div className="flex items-start gap-2.5">
+                <Gauge className="w-4 h-4 accent-text shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-primary block">İndirme Hız Limiti</span>
+                  <span className="text-[11px] text-muted block leading-relaxed">
+                    Diğer ağ trafiğinizi etkilememek için Koru indirmelerine anlık bant genişliği sınırı koyabilirsiniz.
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { label: 'Sınırsız', bps: 0 },
+                  { label: '2 MB/sn', bps: 2 * 1024 * 1024 },
+                  { label: '5 MB/sn', bps: 5 * 1024 * 1024 },
+                  { label: '10 MB/sn', bps: 10 * 1024 * 1024 },
+                  { label: '25 MB/sn', bps: 25 * 1024 * 1024 },
+                ].map((preset) => {
+                  const selected = downloadSpeedLimitBps === preset.bps;
+                  return (
+                    <button
+                      key={preset.bps}
+                      type="button"
+                      onClick={() => void setDownloadSpeedLimit(preset.bps)}
+                      style={selected ? { borderColor: 'var(--accent)' } : undefined}
+                      className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer tabular-nums ${
+                        selected
+                          ? 'accent-subtle accent-text font-bold shadow-sm'
+                          : 'border-subtle bg-card hover:bg-card-hover text-secondary hover:text-primary'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void sendTestNotification()}
-              className="px-4 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover hover:border-hover text-xs font-semibold text-primary inline-flex items-center gap-2 cursor-pointer self-start sm:self-auto whitespace-nowrap shrink-0"
-              title="Geçici bildirim testi"
-            >
-              <FlaskConical className="w-3.5 h-3.5 accent-text" />
-              <span>Test Bildirimi Gönder</span>
-              <span className="text-[10px] font-mono text-muted">(Geçici)</span>
-            </button>
-          </div>
+            <label className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-inner/60 border border-subtle cursor-pointer">
+              <div className="min-w-0">
+                <span className="text-xs font-semibold text-primary block">
+                  Kurulum Sonrası Yükleyiciyi Otomatik Sil
+                </span>
+                <span className="text-[11px] text-muted block leading-relaxed">
+                  Başarılı kurulum veya güncellemeden sonra indirilen setup dosyasını otomatik kaldırarak disk alanı tasarrufu sağlar.
+                </span>
+              </div>
+              <ToggleSwitch
+                checked={autoCleanInstallers}
+                label="Kurulum sonrası yükleyiciyi otomatik sil"
+                onChange={() => void setAutoCleanInstallers(!autoCleanInstallers)}
+              />
+            </label>
+          </SettingsSection>
+        )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Notification Permissions */}
+        {activeTab === 'notifications' && (
+          <SettingsSection
+            icon={<ShieldCheck className="w-6 h-6" />}
+            title="Bildirim İzinleri"
+            description="Sistem bildirim durumunu ve uygulama içi uyarıları yönetin."
+            actions={
+              <button
+                type="button"
+                onClick={() => void sendTestNotification()}
+                className="px-4 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover hover:border-hover text-xs font-semibold text-primary inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                title="Geçici bildirim testi"
+              >
+                <FlaskConical className="w-3.5 h-3.5 accent-text" />
+                <span>Test Bildirimi Gönder</span>
+              </button>
+            }
+          >
             <div className="p-4 rounded-2xl bg-inner/60 border border-subtle space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <BellRing className="w-4 h-4 accent-text shrink-0 mt-0.5" />
                   <div className="min-w-0">
-                    <h3 className="text-xs font-bold text-primary">Bildirim İzinleri</h3>
+                    <h3 className="text-xs font-bold text-primary">Sistem Durumu</h3>
                     <p className="text-[11px] text-muted mt-0.5">
-                      Sistem durumu:{' '}
+                      Bildirim izni:{' '}
                       <span
                         className={`font-semibold ${
                           notificationPermission === 'granted'
@@ -523,29 +701,17 @@ export function SettingsView() {
                       Yeni sürüm ve kurulum tamamlandığında işletim sistemi bildirimi göster.
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={desktopNotificationsEnabled}
-                    onClick={() => {
+                  <ToggleSwitch
+                    checked={desktopNotificationsEnabled}
+                    label="Masaüstü sistem bildirimleri"
+                    onChange={() => {
                       if (!desktopNotificationsEnabled && notificationPermission === 'default') {
                         void requestNotificationPermission();
                       } else {
                         setDesktopNotificationsEnabled(!desktopNotificationsEnabled);
                       }
                     }}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                      desktopNotificationsEnabled
-                        ? 'bg-accent border-accent'
-                        : 'bg-card border-subtle'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                        desktopNotificationsEnabled ? 'translate-x-5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                  />
                 </label>
 
                 <label className="flex items-center justify-between gap-3 cursor-pointer pt-2 border-t border-subtle/60">
@@ -557,104 +723,53 @@ export function SettingsView() {
                       Ekranın sol alt köşesinde anlık bildirim kartları göster.
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={inAppNotificationsEnabled}
-                    onClick={() => setInAppNotificationsEnabled(!inAppNotificationsEnabled)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                      inAppNotificationsEnabled
-                        ? 'bg-accent border-accent'
-                        : 'bg-card border-subtle'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                        inAppNotificationsEnabled ? 'translate-x-5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                  <ToggleSwitch
+                    checked={inAppNotificationsEnabled}
+                    label="Uygulama içi toast uyarıları"
+                    onChange={() => setInAppNotificationsEnabled(!inAppNotificationsEnabled)}
+                  />
                 </label>
               </div>
             </div>
+          </SettingsSection>
+        )}
 
-            {/* Autostart Permission */}
-            <div className="p-4 rounded-2xl bg-inner/60 border border-subtle flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <Power className="w-4 h-4 accent-text shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <h3 className="text-xs font-bold text-primary">
-                        Otomatik Başlatma İzni
-                      </h3>
-                      <p className="text-[11px] text-muted mt-0.5">
-                        Durum:{' '}
-                        <span
-                          className={`font-semibold ${
-                            autostartEnabled ? 'text-emerald-400' : 'text-secondary'
-                          }`}
-                        >
-                          {autostartEnabled ? 'Açık' : 'Kapalı'}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
+        {activeTab === 'system' && (
+          <>
+            <SettingsSection
+              icon={<Power className="w-6 h-6" />}
+              title="Otomatik Başlatma"
+              description="Koru bilgisayarınız açıldığında otomatik olarak başlayabilir."
+              actions={
+                <ToggleSwitch
+                  checked={autostartEnabled}
+                  label="Sistem açılışında otomatik başlat"
+                  disabled={autostartUpdating}
+                  onChange={() => void toggleAutostart(!autostartEnabled)}
+                />
+              }
+            >
+              <p className="text-[11px] text-secondary leading-relaxed">
+                Etkinleştirildiğinde Koru bilgisayarınız açıldığında otomatik olarak başlar ve takip ettiğiniz uygulamalar için güncellemeleri kontrol eder.
+              </p>
 
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={autostartEnabled}
-                    aria-label="Sistem açılışında otomatik başlat"
-                    disabled={autostartUpdating}
-                    onClick={() => void toggleAutostart(!autostartEnabled)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
-                      autostartUpdating ? 'opacity-60 cursor-wait' : 'cursor-pointer'
-                    } ${
-                      autostartEnabled ? 'bg-accent border-accent' : 'bg-card border-subtle'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                        autostartEnabled ? 'translate-x-5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+              <label className="flex items-center justify-between gap-3 cursor-pointer pt-3 border-t border-subtle/60">
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-primary block">
+                    Sistem Tepsisinde Başlat
+                  </span>
+                  <span className="text-[11px] text-muted block leading-relaxed">
+                    Otomatik başlangıçta pencere doğrudan açılmaz; arka planda sistem tepsisinde başlatılır.
+                  </span>
                 </div>
+                <ToggleSwitch
+                  checked={autostartInTray}
+                  label="Otomatik başlangıçta sistem tepsisinde başlat"
+                  onChange={() => void setAutostartInTray(!autostartInTray)}
+                />
+              </label>
 
-                <p className="text-[11px] text-secondary leading-relaxed">
-                  Etkinleştirildiğinde Koru bilgisayarınız açıldığında otomatik olarak başlar ve takip ettiğiniz uygulamalar için güncellemeleri kontrol eder.
-                </p>
-
-                <label className="flex items-center justify-between gap-3 cursor-pointer pt-2.5 border-t border-subtle/60">
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-primary block">
-                      Sistem Tepsisinde Başlat
-                    </span>
-                    <span className="text-[11px] text-muted block leading-relaxed">
-                      Otomatik başlangıçta pencere doğrudan açılmaz; arka planda sistem tepsisinde başlatılır.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={autostartInTray}
-                    aria-label="Otomatik başlangıçta sistem tepsisinde başlat"
-                    onClick={() => void setAutostartInTray(!autostartInTray)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                      autostartInTray ? 'bg-accent border-accent' : 'bg-card border-subtle'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                        autostartInTray ? 'translate-x-5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </label>
-              </div>
-
-              <div className="pt-2 border-t border-subtle/60 flex items-center gap-2 text-[11px] text-muted">
+              <div className="pt-3 border-t border-subtle/60 flex items-center gap-2 text-[11px] text-muted">
                 <Bell className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {platformInfo.isDesktop
@@ -664,363 +779,336 @@ export function SettingsView() {
                     : 'Web önizleme modunda tercihiniz kaydedilir; masaüstü uygulamasında sistem açılışına uygulanır.'}
                 </span>
               </div>
-            </div>
-          </div>
+            </SettingsSection>
 
-          {/* System Tray & Close Behavior */}
-          <div className="p-4 rounded-2xl bg-inner/60 border border-subtle space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <PanelBottom className="w-4 h-4 accent-text shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <h3 className="text-xs font-bold text-primary">Sistem Tepsisini Göster</h3>
-                  <p className="text-[11px] text-muted mt-0.5 leading-relaxed">
-                    Koru simgesini görev çubuğunun bildirim alanında gösterir; arka planda güncelleme denetimi ve bildirim gönderimini sürdürmenizi sağlar.
+            <SettingsSection
+              icon={<PanelBottom className="w-6 h-6" />}
+              title="Sistem Tepsisi ve Kapatma"
+              description="Pencere kapatma davranışı ve tepsi simgesi görünürlüğü."
+              actions={
+                <ToggleSwitch
+                  checked={showTrayIcon}
+                  label="Sistem tepsisini göster"
+                  onChange={() => void setShowTrayIcon(!showTrayIcon)}
+                />
+              }
+            >
+              <p className="text-[11px] text-muted leading-relaxed">
+                Koru simgesini görev çubuğunun bildirim alanında gösterir; arka planda güncelleme denetimi ve bildirim gönderimini sürdürmenizi sağlar.
+              </p>
+
+              <div className="pt-3 border-t border-subtle space-y-2.5">
+                <div>
+                  <h4 className="text-xs font-bold text-primary">Uygulamayı Kapatırken</h4>
+                  <p className="text-[11px] text-muted mt-0.5">
+                    Pencere kapatma butonuna basıldığında Koru&apos;nun nasıl davranacağını seçin.
                   </p>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[
+                    {
+                      id: 'tray' as DesktopWindowCloseBehavior,
+                      title: 'Sistem tepsisinde çalışmaya devam et',
+                      desc: 'Pencere gizlenir, Koru arka planda güncellemeleri denetleyip bildirim göndermeyi sürdürür.',
+                      icon: <Minimize2 className="w-3.5 h-3.5 accent-text shrink-0" />,
+                    },
+                    {
+                      id: 'exit' as DesktopWindowCloseBehavior,
+                      title: 'Uygulamadan çık',
+                      desc: 'Kapat butonuna basıldığında arka plan süreci dahil Koru tamamen kapatılır.',
+                      icon: <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />,
+                    },
+                  ].map((option) => {
+                    const selected = closeBehavior === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => void setCloseBehavior(option.id)}
+                        style={selected ? { borderColor: 'var(--accent)' } : undefined}
+                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                          selected
+                            ? 'accent-subtle shadow-sm'
+                            : 'border-subtle bg-card/60 hover:bg-card-hover'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="font-bold text-xs text-primary flex items-center gap-1.5">
+                            {option.icon}
+                            <span>{option.title}</span>
+                          </span>
+                          {selected && <Check className="w-4 h-4 accent-text shrink-0" />}
+                        </div>
+                        <p className="text-[11px] text-muted leading-relaxed">{option.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {closeBehavior === 'tray' && !showTrayIcon && (
+                  <p className="text-[11px] text-muted leading-relaxed">
+                    Tepsi simgesi normalde gizli olsa da pencereyi arka plana küçülttüğünüzde erişebilmeniz için sistem tepsisi simgesi otomatik olarak görünür.
+                  </p>
+                )}
               </div>
+            </SettingsSection>
+          </>
+        )}
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showTrayIcon}
-                aria-label="Sistem tepsisini göster"
-                onClick={() => void setShowTrayIcon(!showTrayIcon)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer self-start sm:self-auto ${
-                  showTrayIcon ? 'bg-accent border-accent' : 'bg-card border-subtle'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                    showTrayIcon ? 'translate-x-5' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="pt-3 border-t border-subtle space-y-2.5">
-              <div>
-                <h4 className="text-xs font-bold text-primary">Uygulamayı Kapatırken</h4>
-                <p className="text-[11px] text-muted mt-0.5">
-                  Pencere kapatma butonuna basıldığında Koru&apos;nun nasıl davranacağını seçin.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {activeTab === 'appearance' && (
+          <>
+            <SettingsSection
+              icon={<Layers className="w-6 h-6" />}
+              title="Tasarım Dili"
+              description="Gama mimarisi veya Windows tasarım standartlarına göre pencere ve ada düzenini özelleştirin."
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   {
-                    id: 'tray' as DesktopWindowCloseBehavior,
-                    title: 'Sistem tepsisinde çalışmaya devam et',
-                    desc: 'Pencere gizlenir, Koru arka planda güncellemeleri denetleyip bildirim göndermeyi sürdürür.',
-                    icon: <Minimize2 className="w-3.5 h-3.5 accent-text shrink-0" />,
+                    id: 'gama',
+                    name: 'Gama (Varsayılan)',
+                    desc: 'Antic Valley Gama UI: Yüzen 3 kapsül ada, ultra yumuşak köşeler ve akıcı mimari.',
+                    icon: <Layers className="w-4 h-4 accent-text" />,
                   },
                   {
-                    id: 'exit' as DesktopWindowCloseBehavior,
-                    title: 'Uygulamadan çık',
-                    desc: 'Kapat butonuna basıldığında arka plan süreci dahil Koru tamamen kapatılır.',
-                    icon: <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />,
+                    id: 'win11',
+                    name: 'Windows 11',
+                    desc: 'Windows 11 tarzı yumuşatılmış köşeler ve yüzen ada tasarımı.',
+                    icon: <AppWindow className="w-4 h-4 text-sky-400" />,
                   },
-                ].map((option) => {
-                  const selected = closeBehavior === option.id;
+                  {
+                    id: 'win10',
+                    name: 'Windows 10',
+                    desc: 'Yuvarlatılmış köşeler ve yüzen ada anlayışı yok (Keskin & kenetli yapı).',
+                    icon: <Square className="w-4 h-4 text-zinc-400" />,
+                  },
+                ].map((item) => {
+                  const isSelected = activeUIStyle === item.id;
                   return (
                     <button
-                      key={option.id}
+                      key={item.id}
                       type="button"
-                      onClick={() => void setCloseBehavior(option.id)}
-                      style={selected ? { borderColor: 'var(--accent)' } : undefined}
-                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                        selected
+                      onClick={() => setUIStyle(item.id as UIStyle)}
+                      style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        isSelected
                           ? 'accent-subtle shadow-sm'
-                          : 'border-subtle bg-card/60 hover:bg-card-hover'
+                          : 'border-subtle bg-inner/60 hover:bg-card-hover'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center justify-between mb-1.5">
                         <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                          {option.icon}
-                          <span>{option.title}</span>
+                          {item.icon} {item.name}
                         </span>
-                        {selected && <Check className="w-4 h-4 accent-text shrink-0" />}
+                        {isSelected && <Check className="w-3.5 h-3.5 accent-text" />}
                       </div>
-                      <p className="text-[11px] text-muted leading-relaxed">{option.desc}</p>
+                      <p className="text-[11px] text-muted leading-relaxed">{item.desc}</p>
                     </button>
                   );
                 })}
               </div>
+            </SettingsSection>
 
-              {closeBehavior === 'tray' && !showTrayIcon && (
-                <p className="text-[11px] text-muted leading-relaxed">
-                  Tepsi simgesi normalde gizli olsa da pencereyi arka plana küçülttüğünüzde erişebilmeniz için sistem tepsisi simgesi otomatik olarak görünür.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Install Profile Backup & Restore */}
-        <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-modal border border-subtle flex items-center justify-center shrink-0">
-                <Download className="w-6 h-6 accent-text" />
+            <SettingsSection
+              icon={<Moon className="w-6 h-6" />}
+              title="Renk Teması"
+              description="Sistem, Amoled, Koyu veya Açık renk düzenleri arasında geçiş yapın."
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {[
+                  {
+                    id: 'system',
+                    name: 'Sistem Teması',
+                    desc: `İşletim sistemi (${resolvedTheme === 'light' ? 'Açık' : 'Koyu'})`,
+                    icon: <Monitor className="w-4 h-4 accent-text" />,
+                  },
+                  {
+                    id: 'amoled',
+                    name: 'Amoled (Saf Siyah)',
+                    desc: '#000000 Saf siyah arka plan',
+                    icon: <Sparkles className="w-4 h-4 accent-text" />,
+                  },
+                  {
+                    id: 'dark',
+                    name: 'Koyu Tema (Dark)',
+                    desc: '#0c0c0e Koyu füme tonlar',
+                    icon: <Moon className="w-4 h-4 text-blue-400" />,
+                  },
+                  {
+                    id: 'light',
+                    name: 'Açık Tema (Light)',
+                    desc: '#f4f4f5 Ferah ve aydınlık',
+                    icon: <Sun className="w-4 h-4 text-amber-500" />,
+                  },
+                ].map((item) => {
+                  const isSelected = activeTheme === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setTheme(item.id as ThemeMode)}
+                      style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'accent-subtle shadow-sm'
+                          : 'border-subtle bg-inner/60 hover:bg-card-hover'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="font-bold text-xs text-primary flex items-center gap-1.5">
+                          {item.icon} {item.name}
+                        </span>
+                        {isSelected && <Check className="w-3.5 h-3.5 accent-text" />}
+                      </div>
+                      <p className="text-[11px] text-muted">{item.desc}</p>
+                    </button>
+                  );
+                })}
               </div>
-              <div>
-                <h2 className="text-base font-bold text-primary">Kurulum Profili Yedekleme ve Geri Yükleme</h2>
-                <p className="text-xs text-muted">
-                  Kurulu uygulama listesini, sürüm kanallarını, oto-güncelleme ve bildirim tercihlerini <span className="font-mono text-secondary">.koruprofile.json</span> olarak aktarın.
-                </p>
+            </SettingsSection>
+
+            <SettingsSection
+              icon={<Sparkles className="w-6 h-6" />}
+              title="Aksan Rengi"
+              description="Uygulamanın buton, vurgu ve simgelerinde kullanılacak aksan rengini belirleyin."
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+                {(
+                  Object.entries(ACCENT_PALETTES) as [
+                    AccentColor,
+                    (typeof ACCENT_PALETTES)[AccentColor]
+                  ][]
+                ).map(([key, pal]) => {
+                  const isSelected = activeAccent === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setAccent(key)}
+                      style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
+                      className={`p-3.5 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
+                        isSelected ? 'bg-inner/80 shadow-sm' : 'border-subtle bg-inner/40 hover:bg-card-hover'
+                      }`}
+                    >
+                      <div
+                        className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white font-bold text-xs"
+                        style={{ backgroundColor: pal.accent }}
+                      >
+                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                      <div className="overflow-hidden">
+                        <span className="text-xs font-bold text-primary block truncate">{pal.name}</span>
+                        <span className="text-[10px] text-muted font-mono block">{pal.accent}</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            </SettingsSection>
+          </>
+        )}
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,.koruprofile.json"
-                onChange={(e) => void handleImportProfileFile(e)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={handleExportProfile}
-                className="px-4 py-2 rounded-full btn-primary-koza hover:opacity-90 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Profili Dışa Aktar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5 accent-text" />
-                <span>Profili İçe Aktar</span>
-              </button>
-            </div>
-          </div>
+        {activeTab === 'advanced' && (
+          <>
+            {githubTokenStatusLoaded && githubTokenConfigured && <GitHubTokenCard />}
 
-          {profileError && (
-            <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{profileError}</span>
-            </div>
-          )}
-
-          {profileNotice && (
-            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{profileNotice}</span>
-            </div>
-          )}
-
-          {importedProfile && (
-            <div className="p-4 rounded-2xl bg-inner/70 border border-subtle space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <h3 className="text-xs font-bold text-primary">
-                    İçe Aktarılan Profil ({formatTurkishDate(importedProfile.manifest.exportedAt)})
-                  </h3>
-                  <p className="text-[11px] text-muted font-mono tabular-nums">
-                    Kayıtlı: {importedProfile.manifest.installedApps.length} uygulama ·{' '}
-                    Takip: {importedProfile.manifest.followedAppIds.length} ·{' '}
-                    Oto-Güncelleme: {importedProfile.manifest.autoUpdateAppIds.length}
-                  </p>
-                </div>
-
-                {importedProfile.missingApps.length > 0 && (
+            <SettingsSection
+              icon={<Download className="w-6 h-6" />}
+              title="Kurulum Profili Yedekleme"
+              description="Kurulu uygulama listesini, sürüm kanallarını ve tercihleri .koruprofile.json olarak aktarın."
+              actions={
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,.koruprofile.json"
+                    onChange={(e) => void handleImportProfileFile(e)}
+                    className="hidden"
+                  />
                   <button
                     type="button"
-                    disabled={restoringProfile}
-                    onClick={() => void handleRestoreMissingApps()}
-                    className="px-4 py-2 rounded-full btn-primary-koza hover:opacity-90 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                    onClick={handleExportProfile}
+                    className="px-4 py-2 rounded-full btn-primary-koza hover:opacity-90 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <HardDriveDownload className="w-3.5 h-3.5" />
-                    <span>Eksik Uygulamaları Kur ({importedProfile.missingApps.length})</span>
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Profili Dışa Aktar</span>
                   </button>
-                )}
-              </div>
-
-              {importedProfile.missingApps.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {importedProfile.missingApps.map((missing) => (
-                    <span
-                      key={missing.id}
-                      className="px-2.5 py-1 rounded-full bg-card border border-subtle text-[11px] font-medium text-secondary"
-                    >
-                      {missing.name} <span className="font-mono text-muted">v{missing.latestVersion}</span>
-                    </span>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-4 py-2 rounded-full bg-inner border border-subtle hover:bg-card-hover text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 accent-text" />
+                    <span>Profili İçe Aktar</span>
+                  </button>
+                </>
+              }
+            >
+              {profileError && (
+                <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{profileError}</span>
                 </div>
               )}
-            </div>
-          )}
-        </div>
 
-        {/* Design Language / UI Style Selection */}
-        <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-primary">Tasarım Dili ve Arayüz Teması</h3>
-            <p className="text-xs text-muted">
-              Gama mimarisi veya Windows tasarım standartlarına göre pencere ve ada düzenini özelleştirin.
-            </p>
-          </div>
+              {profileNotice && (
+                <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{profileNotice}</span>
+                </div>
+              )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              {
-                id: 'gama',
-                name: 'Gama (Varsayılan)',
-                desc: 'Antic Valley Gama UI: Yüzen 3 kapsül ada, ultra yumuşak köşeler ve akıcı mimari.',
-                icon: <Layers className="w-4 h-4 accent-text" />,
-              },
-              {
-                id: 'win11',
-                name: 'Windows 11',
-                desc: 'Windows 11 tarzı yumuşatılmış köşeler ve yüzen ada tasarımı.',
-                icon: <AppWindow className="w-4 h-4 text-sky-400" />,
-              },
-              {
-                id: 'win10',
-                name: 'Windows 10',
-                desc: 'Yuvarlatılmış köşeler ve yüzen ada anlayışı yok (Keskin & kenetli yapı).',
-                icon: <Square className="w-4 h-4 text-zinc-400" />,
-              },
-            ].map((item) => {
-              const isSelected = activeUIStyle === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setUIStyle(item.id as UIStyle)}
-                  style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                    isSelected
-                      ? 'accent-subtle shadow-sm'
-                      : 'border-subtle bg-inner/60 hover:bg-card-hover'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      {item.icon} {item.name}
-                    </span>
-                    {isSelected && <Check className="w-3.5 h-3.5 accent-text" />}
+              {importedProfile ? (
+                <div className="p-4 rounded-2xl bg-inner/70 border border-subtle space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <h3 className="text-xs font-bold text-primary">
+                        İçe Aktarılan Profil ({formatTurkishDate(importedProfile.manifest.exportedAt)})
+                      </h3>
+                      <p className="text-[11px] text-muted font-mono tabular-nums">
+                        Kayıtlı: {importedProfile.manifest.installedApps.length} uygulama ·{' '}
+                        Takip: {importedProfile.manifest.followedAppIds.length} ·{' '}
+                        Oto-Güncelleme: {importedProfile.manifest.autoUpdateAppIds.length}
+                      </p>
+                    </div>
+
+                    {importedProfile.missingApps.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={restoringProfile}
+                        onClick={() => void handleRestoreMissingApps()}
+                        className="px-4 py-2 rounded-full btn-primary-koza hover:opacity-90 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        <HardDriveDownload className="w-3.5 h-3.5" />
+                        <span>Eksik Uygulamaları Kur ({importedProfile.missingApps.length})</span>
+                      </button>
+                    )}
                   </div>
-                  <p className="text-[11px] text-muted leading-relaxed">{item.desc}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
-        {/* Theme Selection (including System Theme) */}
-        <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-primary">Arayüz Renk Teması</h3>
-            <p className="text-xs text-muted">
-              Sistem, Amoled, Koyu veya Açık renk düzenleri arasında geçiş yapın.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {[
-              {
-                id: 'system',
-                name: 'Sistem Teması',
-                desc: `İşletim sistemi (${resolvedTheme === 'light' ? 'Açık' : 'Koyu'})`,
-                icon: <Monitor className="w-4 h-4 accent-text" />,
-              },
-              {
-                id: 'amoled',
-                name: 'Amoled (Saf Siyah)',
-                desc: '#000000 Saf siyah arka plan',
-                icon: <Sparkles className="w-4 h-4 accent-text" />,
-              },
-              {
-                id: 'dark',
-                name: 'Koyu Tema (Dark)',
-                desc: '#0c0c0e Koyu füme tonlar',
-                icon: <Moon className="w-4 h-4 text-blue-400" />,
-              },
-              {
-                id: 'light',
-                name: 'Açık Tema (Light)',
-                desc: '#f4f4f5 Ferah ve aydınlık',
-                icon: <Sun className="w-4 h-4 text-amber-500" />,
-              },
-            ].map((item) => {
-              const isSelected = activeTheme === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTheme(item.id as ThemeMode)}
-                  style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                    isSelected
-                      ? 'accent-subtle shadow-sm'
-                      : 'border-subtle bg-inner/60 hover:bg-card-hover'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      {item.icon} {item.name}
-                    </span>
-                    {isSelected && <Check className="w-3.5 h-3.5 accent-text" />}
-                  </div>
-                  <p className="text-[11px] text-muted">{item.desc}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Accent Color Selection */}
-        <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-primary">Aksan Rengi (Özelleştirme)</h3>
-            <p className="text-xs text-muted">
-              Uygulamanın buton, vurgu ve simgelerinde kullanılacak aksan rengini belirleyin.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-            {(
-              Object.entries(ACCENT_PALETTES) as [
-                AccentColor,
-                (typeof ACCENT_PALETTES)[AccentColor]
-              ][]
-            ).map(([key, pal]) => {
-              const isSelected = activeAccent === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setAccent(key)}
-                  style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
-                  className={`p-3.5 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
-                    isSelected
-                      ? 'bg-inner/80 shadow-sm'
-                      : 'border-subtle bg-inner/40 hover:bg-card-hover'
-                  }`}
-                >
-                  <div
-                    className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white font-bold text-xs"
-                    style={{ backgroundColor: pal.accent }}
-                  >
-                    {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                  </div>
-                  <div className="overflow-hidden">
-                    <span className="text-xs font-bold text-primary block truncate">
-                      {pal.name}
-                    </span>
-                    <span className="text-[10px] text-muted font-mono block">
-                      {pal.accent}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                  {importedProfile.missingApps.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {importedProfile.missingApps.map((missing) => (
+                        <span
+                          key={missing.id}
+                          className="px-2.5 py-1 rounded-full bg-card border border-subtle text-[11px] font-medium text-secondary"
+                        >
+                          {missing.name}{' '}
+                          <span className="font-mono text-muted">v{missing.latestVersion}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Henüz bir profil içe aktarılmadı. Dışa aktardığınız dosyayı seçerek kurulu uygulama listesini
+                  ve tercihlerinizi başka bir bilgisayara taşıyabilirsiniz.
+                </p>
+              )}
+            </SettingsSection>
+          </>
+        )}
       </div>
 
       <div className="w-full flex justify-center">

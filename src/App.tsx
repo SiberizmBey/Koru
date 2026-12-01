@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ThemeProvider } from './context/ThemeContext';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Navbar, type NavTab } from './components/Navbar';
+import { TopBar } from './components/TopBar';
 import { StoreView } from './views/StoreView';
 import { InstalledView } from './views/InstalledView';
 import { SettingsView } from './views/SettingsView';
@@ -10,11 +11,13 @@ import { AppDetailView } from './views/AppDetailView';
 import { BottomUtilityDock } from './components/BottomUtilityDock';
 import { ToastContainer } from './components/ToastContainer';
 import { PrerequisitePromptModal } from './components/PrerequisitePromptModal';
+import { DirectoryPickerModal } from './components/DirectoryPickerModal';
 import { checkInstalledMirrorStatus, isUpdateAvailable } from './utils/semver';
 import type { KoruDeepLinkTarget, StoreApp } from './types';
 
 function KoruShell() {
   const [currentTab, setCurrentTab] = useState<NavTab>('store');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedApp, setSelectedApp] = useState<StoreApp | null>(null);
   const [pendingDeepLink, setPendingDeepLink] = useState<KoruDeepLinkTarget | null>(null);
   const { apps, installedMap, getChannelLatestRelease } = useStore();
@@ -122,6 +125,14 @@ function KoruShell() {
     setCurrentTab(tab);
   };
 
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    if (value.trim() && (currentTab !== 'store' || selectedApp)) {
+      setSelectedApp(null);
+      setCurrentTab('store');
+    }
+  };
+
   const handleSelectAppById = (appId: string) => {
     const found = apps.find((app) => app.id === appId);
     if (found) {
@@ -134,7 +145,7 @@ function KoruShell() {
   const backLabel = currentTab === 'installed' ? 'Yüklü Uygulamalara Dön' : 'Mağazaya Dön';
 
   return (
-    <div className="relative min-h-screen text-primary flex flex-col transition-colors duration-200">
+    <div className="relative min-h-screen text-primary transition-colors duration-200">
       {activeSpotlightKind && (
         <div
           ref={spotlightRef}
@@ -158,43 +169,49 @@ function KoruShell() {
         </div>
       )}
 
-      <Navbar
-        currentTab={currentTab}
-        onSelectTab={handleSelectTab}
-      />
+      <Navbar currentTab={currentTab} onSelectTab={handleSelectTab} />
 
-      <main className="relative z-10 flex-1 w-full mx-auto pt-2 px-3 sm:px-6 lg:px-8 pb-20">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={pageKey}
-            initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -12, filter: 'blur(4px)' }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-          >
-            {currentSelectedApp ? (
-              <AppDetailView
-                app={currentSelectedApp}
-                backLabel={backLabel}
-                onBack={() => setSelectedApp(null)}
-              />
-            ) : currentTab === 'store' ? (
-              <StoreView onSelectApp={setSelectedApp} />
-            ) : currentTab === 'installed' ? (
-              <InstalledView
-                onSelectApp={setSelectedApp}
-                onBrowseStore={() => handleSelectTab('store')}
-              />
-            ) : (
-              <SettingsView />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </main>
+      <div className="relative z-10 flex min-h-screen flex-col pl-20">
+        <TopBar searchQuery={searchQuery} onSearchChange={handleSearchChange} />
+
+        <main className="relative flex-1 w-full mx-auto px-3 sm:px-6 lg:px-8 pb-20 pt-1">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={pageKey}
+              initial={{ opacity: 0, y: 12, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -12, filter: 'blur(4px)' }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+            >
+              {currentSelectedApp ? (
+                <AppDetailView
+                  app={currentSelectedApp}
+                  backLabel={backLabel}
+                  onBack={() => setSelectedApp(null)}
+                />
+              ) : currentTab === 'store' ? (
+                <StoreView
+                  onSelectApp={setSelectedApp}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                />
+              ) : currentTab === 'installed' ? (
+                <InstalledView
+                  onSelectApp={setSelectedApp}
+                  onBrowseStore={() => handleSelectTab('store')}
+                />
+              ) : (
+                <SettingsView />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
 
       <ToastContainer onSelectAppById={handleSelectAppById} />
       <BottomUtilityDock onSelectAppById={handleSelectAppById} />
       <PrerequisitePromptModal />
+      <DirectoryPickerModal />
     </div>
   );
 }

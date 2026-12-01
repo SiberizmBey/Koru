@@ -65,6 +65,10 @@ export interface CatalogAppEntry {
   permissions?: Array<string | AppPermissionItem>;
   prerequisites?: Array<string | AppPrerequisite>;
   tags?: string[];
+  // Launch/update hints for apps built with any language or framework (unknown AppID, third party builds)
+  executables?: string[];
+  processNames?: string[];
+  launchArgs?: string[];
   // Optional direct release (for apps not hosted on GitHub Releases)
   version?: string;
   downloadUrl?: string;
@@ -213,6 +217,9 @@ export interface StoreApp {
   requirementsInferred?: boolean;
   permissionsInferred?: boolean;
   tags: string[];
+  executableNames?: string[];
+  processNames?: string[];
+  launchArgs?: string[];
   latestVersion: string;
   latestRelease: StoreRelease | null;
   releases: StoreRelease[];
@@ -348,6 +355,19 @@ export interface DownloadsCacheInfo {
   }>;
 }
 
+export interface StagedUpdateInfo {
+  appId: string;
+  name: string;
+  version: string;
+  previousVersion: string;
+  fileName: string;
+  stagedPath: string;
+  size: number;
+  sha256?: string;
+  sha256Verified?: boolean;
+  stagedAt: string;
+}
+
 export interface RunningProcessStatus {
   running: boolean;
   processNames: string[];
@@ -381,5 +401,6 @@ export interface KoruProfileManifest {
     askDownloadDirOnInstall?: boolean;
     downloadSpeedLimitBps?: number;
     customInstallDir?: string;
+    backgroundUpdatesEnabled?: boolean;
   };
 }

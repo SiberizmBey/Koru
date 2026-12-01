@@ -17,6 +17,7 @@ import type {
   ReleaseChannel,
   RunningProcessStatus,
   SignalsManifest,
+  StagedUpdateInfo,
   StoreApp,
   StoreAsset,
   StoreNotification,
@@ -59,6 +60,8 @@ const AUTO_CLEAN_INSTALLERS_STORAGE_KEY = 'koru_auto_clean_installers_v1';
 const DOWNLOAD_SPEED_LIMIT_STORAGE_KEY = 'koru_download_speed_limit_v1';
 const CUSTOM_INSTALL_DIR_STORAGE_KEY = 'koru_custom_install_dir_v1';
 const ASK_DOWNLOAD_DIR_STORAGE_KEY = 'koru_ask_download_dir_v1';
+const BACKGROUND_UPDATES_STORAGE_KEY = 'koru_background_updates_v1';
+const STAGED_UPDATES_STORAGE_KEY = 'koru_staged_updates_v1';
 
 const MAX_CONCURRENT_DOWNLOADS = 2;
 
@@ -155,6 +158,17 @@ async function computeBufferSha256(buffer: ArrayBuffer): Promise<string | undefi
   }
 }
 
+export interface DirectoryPromptOptions {
+  title: string;
+  description?: string;
+  initialPath?: string;
+  mode: 'install' | 'download';
+}
+
+export interface DirectoryPromptRequest extends DirectoryPromptOptions {
+  requestId: string;
+}
+
 interface StoreContextType {
   platformInfo: PlatformInfo;
   officialSource: CatalogSource;
@@ -188,6 +202,16 @@ interface StoreContextType {
   downloadSpeedLimitBps: number;
   customInstallDir: string;
   askDownloadDirOnInstall: boolean;
+  backgroundUpdatesEnabled: boolean;
+  stagedUpdates: Record<string, StagedUpdateInfo>;
+  stagingAppIds: string[];
+  directoryPrompt: DirectoryPromptRequest | null;
+  requestDirectory: (options: DirectoryPromptOptions) => Promise<string | null>;
+  resolveDirectoryPrompt: (path: string | null) => void;
+  setBackgroundUpdatesEnabled: (enabled: boolean) => Promise<void>;
+  applyStagedUpdate: (appId: string) => Promise<void>;
+  discardStagedUpdate: (appId: string) => Promise<void>;
+  installCatalog: (catalogId: string) => Promise<number>;
   systemDependencies: SystemRuntimeDependency[];
   isCheckingDependencies: boolean;
   prerequisiteStatuses: Record<string, PrerequisiteStatus>;
@@ -384,6 +408,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [askDownloadDirOnInstall, setAskDownloadDirOnInstallState] = useState<boolean>(() =>
     loadJsonStorage<boolean>(ASK_DOWNLOAD_DIR_STORAGE_KEY, false)
   );
+  const [backgroundUpdatesEnabled, setBackgroundUpdatesEnabledState] = useState<boolean>(() =>
+    loadJsonStorage<boolean>(BACKGROUND_UPDATES_STORAGE_KEY, true)
+  );
+  const [stagedUpdates, setStagedUpdates] = useState<Record<string, StagedUpdateInfo>>(() => {
+    const saved = loadJsonStorage<Record<string, StagedUpdateInfo>>(STAGED_UPDATES_STORAGE_KEY, {});
+    return saved && typeof saved === 'object' ? saved : {};
+  });
+  const [stagingAppIds, setStagingAppIds] = useState<string[]>([]);
+  const [directoryPrompt, setDirectoryPrompt] = useState<DirectoryPromptRequest | null>(null);
   const [systemDependencies, setSystemDependencies] = useState<SystemRuntimeDependency[]>([]);
   const [isCheckingDependencies, setIsCheckingDependencies] = useState<boolean>(false);
   const [prerequisiteStatuses, setPrerequisiteStatuses] = useState<Record<string, PrerequisiteStatus>>({});
@@ -436,6 +469,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   desktopNotificationsEnabledRef.current = desktopNotificationsEnabled;
   const inAppNotificationsEnabledRef = useRef(inAppNotificationsEnabled);
   inAppNotificationsEnabledRef.current = inAppNotificationsEnabled;
+  const backgroundUpdatesEnabledRef = useRef(backgroundUpdatesEnabled);
+  backgroundUpdatesEnabledRef.current = backgroundUpdatesEnabled;
+  const stagedUpdatesRef = useRef(stagedUpdates);
+  stagedUpdatesRef.current = stagedUpdates;
+  const stagingRef = useRef<Set<string>>(new Set());
+  const directoryResolverRef = useRef<((path: string | null) => void) | null>(null);
 
   useEffect(() => {
     saveJsonStorage(ACTIVITY_HISTORY_STORAGE_KEY, activityHistory);
@@ -620,6 +659,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       downloadSpeedLimitBps?: number;
       customInstallDir?: string;
       askDownloadDirOnInstall?: boolean;
+      backgroundUpdatesEnabled?: boolean;
     }) => {
       if (typeof patch.showTrayIcon === 'boolean') {
         setShowTrayIconState(patch.showTrayIcon);
@@ -651,6 +691,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setAskDownloadDirOnInstallState(patch.askDownloadDirOnInstall);
         saveJsonStorage(ASK_DOWNLOAD_DIR_STORAGE_KEY, patch.askDownloadDirOnInstall);
       }
+      if (typeof patch.backgroundUpdatesEnabled === 'boolean') {
+        setBackgroundUpdatesEnabledState(patch.backgroundUpdatesEnabled);
+        saveJsonStorage(BACKGROUND_UPDATES_STORAGE_KEY, patch.backgroundUpdatesEnabled);
+      }
 
       if (window.anticStoreDesktop?.updateDesktopSettings) {
         try {
@@ -674,6 +718,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const nextAskDir = Boolean(updated.askDownloadDirOnInstall);
           setAskDownloadDirOnInstallState(nextAskDir);
           saveJsonStorage(ASK_DOWNLOAD_DIR_STORAGE_KEY, nextAskDir);
+          const nextBackground = updated.backgroundUpdatesEnabled !== false;
+          setBackgroundUpdatesEnabledState(nextBackground);
+          saveJsonStorage(BACKGROUND_UPDATES_STORAGE_KEY, nextBackground);
         } catch (err) {
           console.error('Failed to update desktop settings:', err);
         }
@@ -710,6 +757,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [updateDesktopPreference]
   );
 
+  const setBackgroundUpdatesEnabled = useCallback(
+    async (enabled: boolean) => {
+      await updateDesktopPreference({ backgroundUpdatesEnabled: enabled });
+    },
+    [updateDesktopPreference]
+  );
+
   const setDownloadSpeedLimit = useCallback(
     async (bps: number) => {
       await updateDesktopPreference({ downloadSpeedLimitBps: Math.max(0, Math.round(bps)) });
@@ -724,15 +778,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [updateDesktopPreference]
   );
 
+  // Custom, in-app folder picker (replaces the native Windows dialog).
+  const requestDirectory = useCallback(
+    async (options: DirectoryPromptOptions): Promise<string | null> => {
+      if (directoryResolverRef.current) {
+        directoryResolverRef.current(null);
+        directoryResolverRef.current = null;
+      }
+      return new Promise<string | null>((resolve) => {
+        directoryResolverRef.current = resolve;
+        setDirectoryPrompt({
+          ...options,
+          initialPath: options.initialPath || customInstallDirRef.current || '',
+          requestId: `dir-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        });
+      });
+    },
+    []
+  );
+
+  const resolveDirectoryPrompt = useCallback((path: string | null) => {
+    const resolver = directoryResolverRef.current;
+    directoryResolverRef.current = null;
+    setDirectoryPrompt(null);
+    if (resolver) resolver(path);
+  }, []);
+
   const chooseCustomInstallDir = useCallback(async (): Promise<boolean> => {
-    if (!window.anticStoreDesktop?.chooseInstallDirectory) return false;
-    const res = await window.anticStoreDesktop.chooseInstallDirectory();
-    if (!res.canceled && res.path) {
-      await setCustomInstallDir(res.path);
+    const picked = await requestDirectory({
+      title: 'Varsayılan Kurulum Klasörü',
+      description: 'Yeni kurulan uygulamalar için kullanılacak hedef klasörü seçin.',
+      mode: 'install',
+    });
+    if (picked) {
+      await setCustomInstallDir(picked);
       return true;
     }
     return false;
-  }, [setCustomInstallDir]);
+  }, [requestDirectory, setCustomInstallDir]);
 
   const setAskDownloadDirOnInstall = useCallback(
     async (enabled: boolean) => {
@@ -865,13 +948,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!window.anticStoreDesktop) return;
     try {
       const records = await window.anticStoreDesktop.getInstalledApps(
-        catalogApps.map(({ id, name }) => ({ appId: id, name }))
+        catalogApps.map(({ id, name, executableNames }) => ({ appId: id, name, executableNames }))
       );
       const map: Record<string, InstalledAppRecord> = {};
       for (const rec of records) {
         map[rec.appId] = rec;
       }
       setInstalledMap(map);
+      setStagedUpdates((prev) => {
+        const next: Record<string, StagedUpdateInfo> = {};
+        let changed = false;
+        for (const [id, staged] of Object.entries(prev)) {
+          const current = map[id];
+          if (current && compareSemver(current.version, staged.version) >= 0) {
+            changed = true;
+            continue;
+          }
+          next[id] = staged;
+        }
+        if (!changed) return prev;
+        saveJsonStorage(STAGED_UPDATES_STORAGE_KEY, next);
+        return next;
+      });
     } catch (err) {
       console.error('Failed to scan installed apps:', err);
     }
@@ -1204,6 +1302,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       name: app.name,
       executablePath: inst.executablePath,
       installLocation: inst.installLocation,
+      executableNames: app.executableNames,
+      processNames: app.processNames,
     });
   }, []);
 
@@ -1217,6 +1317,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       name: app.name,
       executablePath: inst.executablePath,
       installLocation: inst.installLocation,
+      executableNames: app.executableNames,
+      processNames: app.processNames,
     });
   }, []);
 
@@ -1230,6 +1332,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       name: app.name,
       executablePath: inst.executablePath,
       installLocation: inst.installLocation,
+      executableNames: app.executableNames,
     });
   }, []);
 
@@ -1243,6 +1346,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       name: app.name,
       executablePath: inst.executablePath,
       installLocation: inst.installLocation,
+      executableNames: app.executableNames,
+      launchArgs: app.launchArgs,
     });
   }, []);
 
@@ -1296,12 +1401,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const nextAskDir = Boolean(settings.askDownloadDirOnInstall);
           setAskDownloadDirOnInstallState(nextAskDir);
           saveJsonStorage(ASK_DOWNLOAD_DIR_STORAGE_KEY, nextAskDir);
+          const nextBackground = settings.backgroundUpdatesEnabled !== false;
+          setBackgroundUpdatesEnabledState(nextBackground);
+          saveJsonStorage(BACKGROUND_UPDATES_STORAGE_KEY, nextBackground);
         })
         .catch(console.error);
     }
     void refreshInstalled();
     void refreshSystemDependencies();
     void refreshDownloadsCache();
+    void (async () => {
+      try {
+        const list = (await desktop.getStagedUpdates?.()) || [];
+        if (list.length === 0) return;
+        setStagedUpdates((prev) => {
+          const next = { ...prev };
+          for (const item of list) {
+            next[item.appId] = {
+              ...item,
+              name: item.name || item.appId,
+              previousVersion: prev[item.appId]?.previousVersion || '',
+            };
+          }
+          saveJsonStorage(STAGED_UPDATES_STORAGE_KEY, next);
+          return next;
+        });
+      } catch {
+        // Background update staging is best effort
+      }
+    })();
 
     window.addEventListener('focus', refreshDesktopStartupStatus);
     const unsubscribe = desktop.onTaskProgress((progress) => {
@@ -1409,6 +1537,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             cleanAfterInstall: customDownloadDir ? false : autoCleanInstallersRef.current,
             customInstallDir: customInstallDirRef.current,
             customDownloadDir,
+            executableNames: app.executableNames,
           });
           if (result && result.paused) {
             wasPaused = true;
@@ -1894,13 +2023,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         mode !== 'update' &&
         !options?.resumeActivityId &&
         chosenDownloadDir === undefined &&
-        window.anticStoreDesktop?.chooseDownloadDirectory
+        window.anticStoreDesktop
       ) {
-        const picked = await window.anticStoreDesktop.chooseDownloadDirectory();
-        if (picked.canceled || !picked.path) {
+        const picked = await requestDirectory({
+          title: 'Kurulum Dosyası Nereye İndirilsin?',
+          description: `${app.name} kurulum paketinin kaydedileceği klasörü seçin.`,
+          mode: 'download',
+        });
+        if (!picked) {
           return;
         }
-        chosenDownloadDir = picked.path;
+        chosenDownloadDir = picked;
       }
 
       pausedJobsRef.current.delete(app.id);
@@ -1990,6 +2123,223 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const installAppRef = useRef(installApp);
   installAppRef.current = installApp;
 
+  // Silent background update: download the installer ahead of time without touching the install.
+  const stageBackgroundUpdate = useCallback(
+    async (app: StoreApp, release: StoreRelease) => {
+      const desktop = window.anticStoreDesktop;
+      if (!desktop?.stageUpdate) return;
+      if (!backgroundUpdatesEnabledRef.current) return;
+      if (stagingRef.current.has(app.id)) return;
+      if (stagedUpdatesRef.current[app.id]?.version === release.version) return;
+      if (activeInstallAppIdsRef.current.has(app.id)) return;
+      if (queuedInstallsRef.current.some((queued) => queued.app.id === app.id)) return;
+
+      // Koru updates itself through the dedicated self-update flow; never pre-stage them.
+      if (app.id === platformInfo.packageId) return;
+
+      const installed = installedMapRef.current[app.id];
+      if (!installed) return;
+
+      const asset = pickPreferredAsset(release.assets, platformInfo.platform);
+      if (!asset) return;
+
+      stagingRef.current.add(app.id);
+      setStagingAppIds((prev) => (prev.includes(app.id) ? prev : [...prev, app.id]));
+      try {
+        const meta = await desktop.stageUpdate({
+          appId: app.id,
+          name: app.name,
+          version: release.version,
+          downloadUrl: asset.downloadUrl,
+          fileName: asset.name,
+          expectedSha256: asset.sha256,
+          checksumUrl: asset.checksumUrl,
+        });
+        const staged: StagedUpdateInfo = {
+          ...meta,
+          appId: app.id,
+          name: app.name,
+          previousVersion: installed.version,
+        };
+        setStagedUpdates((prev) => {
+          const next = { ...prev, [app.id]: staged };
+          saveJsonStorage(STAGED_UPDATES_STORAGE_KEY, next);
+          return next;
+        });
+        pushNotification({
+          kind: 'update',
+          title: `${app.name} Güncellemesi Hazır`,
+          message: `v${release.version} arka planda indirildi. “Yeniden Başlat ve Uygula” ile kurabilirsiniz.`,
+          appId: app.id,
+          showToast: false,
+        });
+      } catch (err) {
+        console.warn('Background update staging failed:', err);
+      } finally {
+        stagingRef.current.delete(app.id);
+        setStagingAppIds((prev) => prev.filter((id) => id !== app.id));
+      }
+    },
+    [platformInfo.platform, pushNotification]
+  );
+
+  const discardStagedUpdate = useCallback(async (appId: string) => {
+    setStagedUpdates((prev) => {
+      if (!(appId in prev)) return prev;
+      const next = { ...prev };
+      delete next[appId];
+      saveJsonStorage(STAGED_UPDATES_STORAGE_KEY, next);
+      return next;
+    });
+    try {
+      await window.anticStoreDesktop?.discardStagedUpdate?.(appId);
+    } catch {
+      // Ignore staged cleanup failures
+    }
+  }, []);
+
+  const applyStagedUpdate = useCallback(
+    async (appId: string) => {
+      const app = appsRef.current.find((entry) => entry.id === appId);
+      const staged = stagedUpdatesRef.current[appId];
+      const desktop = window.anticStoreDesktop;
+      if (!app || !staged || !desktop?.applyStagedUpdate) return;
+
+      clearAppError(appId);
+      const installed = installedMapRef.current[appId];
+      setTasks((prev) => ({
+        ...prev,
+        [appId]: {
+          appId,
+          appName: app.name,
+          phase: 'updating',
+          percent: 100,
+          receivedBytes: 0,
+          totalBytes: 0,
+          speedBps: 0,
+          message: 'Yeniden başlatılıp güncelleme uygulanıyor...',
+        },
+      }));
+
+      try {
+        if (desktop.stopAppProcesses) {
+          try {
+            await desktop.stopAppProcesses({
+              appId,
+              name: app.name,
+              executablePath: installed?.executablePath,
+              installLocation: installed?.installLocation,
+              executableNames: app.executableNames,
+              processNames: app.processNames,
+            });
+          } catch {
+            // The app may not be running at all
+          }
+        }
+
+        const record = await desktop.applyStagedUpdate({
+          appId,
+          name: app.name,
+          version: staged.version,
+          stagedPath: staged.stagedPath,
+          fileName: staged.fileName,
+          silent: installMode === 'silent',
+          executableNames: app.executableNames,
+          launchArgs: app.launchArgs,
+        });
+
+        setInstalledMap((prev) => ({ ...prev, [appId]: record }));
+        setStagedUpdates((prev) => {
+          const next = { ...prev };
+          delete next[appId];
+          saveJsonStorage(STAGED_UPDATES_STORAGE_KEY, next);
+          return next;
+        });
+
+        recordActivity({
+          appId,
+          appName: app.name,
+          action: 'update',
+          version: staged.version,
+          previousVersion: staged.previousVersion || installed?.version,
+          fileName: staged.fileName,
+          status: 'success',
+          message: `v${staged.previousVersion || installed?.version || '?'} → v${staged.version} güncellemesi uygulandı.`,
+        });
+        pushNotification({
+          kind: 'install',
+          title: `${app.name} Güncellendi`,
+          message: `v${staged.version} sürümüne geçildi, uygulama yeniden başlatıldı.`,
+          appId,
+        });
+
+        try {
+          await desktop.launchApp({
+            appId,
+            name: app.name,
+            executablePath: record.executablePath,
+            installLocation: record.installLocation,
+            executableNames: app.executableNames,
+            processNames: app.processNames,
+            launchArgs: app.launchArgs,
+          });
+        } catch {
+          // Relaunch is best effort
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Güncelleme uygulanamadı.';
+        setAppErrors((prev) => ({ ...prev, [appId]: message }));
+        pushNotification({
+          kind: 'warning',
+          title: `${app.name} Güncelleme Hatası`,
+          message,
+          appId,
+        });
+      } finally {
+        setTasks((prev) => {
+          if (!(appId in prev)) return prev;
+          const copy = { ...prev };
+          delete copy[appId];
+          return copy;
+        });
+      }
+    },
+    [clearAppError, installMode, pushNotification, recordActivity]
+  );
+
+  // One click category install: queue every downloadable, not-yet-installed app of a catalog.
+  const installCatalog = useCallback(
+    async (catalogId: string): Promise<number> => {
+      const candidates = appsRef.current.filter(
+        (entry) =>
+          entry.catalogId === catalogId &&
+          entry.downloadable !== false &&
+          !entry.comingSoon &&
+          !installedMapRef.current[entry.id]
+      );
+
+      let queued = 0;
+      for (const app of candidates) {
+        const channel = appChannelsRef.current[app.id] || 'stable';
+        const release = getEffectiveLatestRelease(app.releases, channel, app.latestRelease);
+        if (!release) continue;
+        const asset = pickPreferredAsset(release.assets, platformInfo.platform);
+        if (!asset) continue;
+        if (
+          activeInstallAppIdsRef.current.has(app.id) ||
+          queuedInstallsRef.current.some((queuedJob) => queuedJob.app.id === app.id) ||
+          pausedJobsRef.current.has(app.id)
+        ) {
+          continue;
+        }
+        void installAppRef.current(app, { release, asset, mode: 'install' });
+        queued += 1;
+      }
+      return queued;
+    },
+    [platformInfo.platform]
+  );
+
   const syncCatalog = useCallback(async () => {
     void syncSignals(true);
     if (catalogSyncInProgress.current) {
@@ -2034,6 +2384,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const inst = currentInstalled[app.id];
 
             if (inst && isUpdateAvailable(inst.version, targetVersion) && app.downloadable !== false) {
+              const stageRelease = channelRelease || app.latestRelease;
+              if (backgroundUpdatesEnabledRef.current && stageRelease) {
+                void stageBackgroundUpdate(app, stageRelease);
+              }
+
               const shouldAutoUpdate =
                 autoIds.includes(app.id) &&
                 !activeInstallAppIdsRef.current.has(app.id) &&
@@ -2151,7 +2506,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       catalogSyncInProgress.current = false;
       setIsSyncing(false);
     }
-  }, [pushNotification, recordActivity, refreshInstalled, syncSignals]);
+  }, [pushNotification, recordActivity, refreshInstalled, stageBackgroundUpdate, syncSignals]);
 
   useEffect(() => {
     void syncCatalog();
@@ -2296,7 +2651,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         name: app.name,
         executablePath: existing.executablePath,
         installLocation: existing.installLocation,
+        executableNames: app.executableNames,
+        processNames: app.processNames,
+        launchArgs: app.launchArgs,
       });
+      if (result.launched && result.executablePath && result.executablePath !== existing.executablePath) {
+        setInstalledMap((prev) =>
+          prev[app.id]
+            ? {
+                ...prev,
+                [app.id]: { ...prev[app.id], executablePath: result.executablePath },
+              }
+            : prev
+        );
+      }
       if (result.launched) {
         recordActivity({
           appId: app.id,
@@ -2764,6 +3132,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setCustomInstallDir,
         chooseCustomInstallDir,
         setAskDownloadDirOnInstall,
+        backgroundUpdatesEnabled,
+        stagedUpdates,
+        stagingAppIds,
+        directoryPrompt,
+        requestDirectory,
+        resolveDirectoryPrompt,
+        setBackgroundUpdatesEnabled,
+        applyStagedUpdate,
+        discardStagedUpdate,
+        installCatalog,
         getAvailableChannels,
         getAppChannel,
         setAppChannel,
