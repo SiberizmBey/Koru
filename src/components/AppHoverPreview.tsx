@@ -55,11 +55,11 @@ export function AppHoverPreview({ app, anchorRect }: AppHoverPreviewProps) {
     { appId: app.id, matchVersionSuffix: app.matchVersionSuffix }
   );
   const preferredAsset = effectiveRelease
-    ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform)
+    ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform, platformInfo.arch)
     : null;
   const { requirements, installerBytes } = useMemo(
-    () => inferAppRequirements(app, effectiveRelease, platformInfo.platform),
-    [app, effectiveRelease, platformInfo.platform]
+    () => inferAppRequirements(app, effectiveRelease, platformInfo.platform, platformInfo.arch),
+    [app, effectiveRelease, platformInfo.platform, platformInfo.arch]
   );
   const compatibility = useMemo(
     () => evaluateCompatibility(app, platformInfo, effectiveRelease),

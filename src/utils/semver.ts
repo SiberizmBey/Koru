@@ -231,7 +231,8 @@ export function detectAssetMeta(fileName: string): {
 
 export function pickPreferredAsset(
   assets: StoreAsset[],
-  currentPlatform: 'win32' | 'linux' | 'darwin' | 'web'
+  currentPlatform: 'win32' | 'linux' | 'darwin' | 'web',
+  currentArch = 'x64'
 ): StoreAsset | null {
   if (!assets || assets.length === 0) return null;
 
@@ -261,10 +262,36 @@ export function pickPreferredAsset(
 
   const platformMatches = pool.filter((a) => a.platform === targetPlatform);
   if (platformMatches.length > 0) {
-    const installerFirst = platformMatches.find((a) =>
+    const arch = currentArch.toLowerCase();
+    const targetArch = /arm64|aarch64/.test(arch)
+      ? 'arm64'
+      : /x86|ia32|i386/.test(arch)
+      ? 'x86'
+      : 'x64';
+    const getAssetArch = (name: string): string | undefined => {
+      const lower = name.toLowerCase();
+      if (/arm64|aarch64/.test(lower)) return 'arm64';
+      if (/x64|x86[_-]?64|amd64|win64/.test(lower)) return 'x64';
+      if (/(?:^|[._-])x86(?:[._-]|$)|(?:^|[._-])ia32(?:[._-]|$)|win32/.test(lower)) {
+        return 'x86';
+      }
+      return undefined;
+    };
+    const exactArch = platformMatches.filter((a) => getAssetArch(a.name) === targetArch);
+    const unmarkedArch = platformMatches.filter((a) => getAssetArch(a.name) === undefined);
+    const emulatedArch =
+      targetArch === 'arm64'
+        ? platformMatches.filter((a) => getAssetArch(a.name) === 'x64' || getAssetArch(a.name) === 'x86')
+        : targetArch === 'x64'
+        ? platformMatches.filter((a) => getAssetArch(a.name) === 'x86')
+        : [];
+    const compatibleAssets = [...exactArch, ...unmarkedArch, ...emulatedArch];
+    if (compatibleAssets.length === 0) return null;
+
+    const installerFirst = compatibleAssets.find((a) =>
       ['nsis', 'msi', 'appimage', 'dmg', 'pkg', 'deb', 'exe'].includes(a.installerType)
     );
-    return installerFirst || platformMatches[0];
+    return installerFirst || compatibleAssets[0];
   }
 
   return pool[0];

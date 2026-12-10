@@ -239,7 +239,7 @@ export function StoreView({ onSelectApp, searchQuery, onSearchChange }: StoreVie
       (!spotlightInstalled || spotlightHasUpdate)
   );
   const spotlightAsset = spotlightChannelRelease
-    ? pickPreferredAsset(spotlightChannelRelease.assets, platformInfo.platform)
+    ? pickPreferredAsset(spotlightChannelRelease.assets, platformInfo.platform, platformInfo.arch)
     : null;
 
   return (
@@ -858,7 +858,7 @@ export function StoreView({ onSelectApp, searchQuery, onSearchChange }: StoreVie
                             const isDownloadBlocked = !isDownloadable && !task && (!installed || hasUpdate);
                             const staged = stagedUpdates[app.id];
                             const asset = effectiveRelease
-                              ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform)
+                              ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform, platformInfo.arch)
                               : null;
 
                             return (

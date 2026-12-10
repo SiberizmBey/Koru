@@ -245,7 +245,8 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
   const { requirements: effectiveRequirements, inferred: reqInferred } = inferAppRequirements(
     app,
     selectedRelease,
-    platformInfo.platform
+    platformInfo.platform,
+    platformInfo.arch
   );
   const { permissions: effectivePermissions, inferred: permInferred } = inferAppPermissions(app);
   const appPrerequisites = useMemo(
@@ -293,7 +294,7 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
   const effectiveReleaseDate =
     app.releaseDate || selectedRelease?.publishedAt || channelLatestRelease?.publishedAt;
   const preferredAsset = selectedRelease
-    ? pickPreferredAsset(selectedRelease.assets, platformInfo.platform)
+    ? pickPreferredAsset(selectedRelease.assets, platformInfo.platform, platformInfo.arch)
     : null;
 
   const isSelfApp =

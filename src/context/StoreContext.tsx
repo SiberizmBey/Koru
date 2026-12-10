@@ -1022,7 +1022,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const prevMatch = app.releases.find(
           (r) => compareSemver(r.version, inst.previousVersion!) === 0
         );
-        if (prevMatch && pickPreferredAsset(prevMatch.assets, platformInfo.platform)) {
+        if (
+          prevMatch &&
+          pickPreferredAsset(prevMatch.assets, platformInfo.platform, platformInfo.arch)
+        ) {
           return prevMatch;
         }
       }
@@ -1031,7 +1034,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const sameChannelOlder = app.releases
         .filter((r) => {
           const sameChan = getAvailableReleaseChannels([r])[0] === activeChannel;
-          return sameChan && compareSemver(r.version, inst.version) < 0 && pickPreferredAsset(r.assets, platformInfo.platform);
+          return (
+            sameChan &&
+            compareSemver(r.version, inst.version) < 0 &&
+            pickPreferredAsset(r.assets, platformInfo.platform, platformInfo.arch)
+          );
         })
         .sort((a, b) => compareSemver(b.version, a.version));
       if (sameChannelOlder.length > 0) {
@@ -1042,12 +1049,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .filter(
           (r) =>
             compareSemver(r.version, inst.version) < 0 &&
-            Boolean(pickPreferredAsset(r.assets, platformInfo.platform))
+            Boolean(pickPreferredAsset(r.assets, platformInfo.platform, platformInfo.arch))
         )
         .sort((a, b) => compareSemver(b.version, a.version));
       return anyOlder[0] || null;
     },
-    [getAppChannel, installedMap, platformInfo.platform]
+    [getAppChannel, installedMap, platformInfo.platform, platformInfo.arch]
   );
 
   const isAutoUpdateApp = useCallback(
@@ -1957,7 +1964,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const asset = options?.asset || pickPreferredAsset(release.assets, platformInfo.platform);
+      const asset =
+        options?.asset ||
+        pickPreferredAsset(release.assets, platformInfo.platform, platformInfo.arch);
       if (!asset) {
         const msg = `${release.tag} sürümünde indirilebilir kurulum paketi yok.`;
         setAppErrors((prev) => ({
@@ -2140,7 +2149,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const installed = installedMapRef.current[app.id];
       if (!installed) return;
 
-      const asset = pickPreferredAsset(release.assets, platformInfo.platform);
+      const asset = pickPreferredAsset(release.assets, platformInfo.platform, platformInfo.arch);
       if (!asset) return;
 
       stagingRef.current.add(app.id);
@@ -2180,7 +2189,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setStagingAppIds((prev) => prev.filter((id) => id !== app.id));
       }
     },
-    [platformInfo.platform, pushNotification]
+    [platformInfo.platform, platformInfo.arch, pushNotification]
   );
 
   const discardStagedUpdate = useCallback(async (appId: string) => {
@@ -2323,7 +2332,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const channel = appChannelsRef.current[app.id] || 'stable';
         const release = getEffectiveLatestRelease(app.releases, channel, app.latestRelease);
         if (!release) continue;
-        const asset = pickPreferredAsset(release.assets, platformInfo.platform);
+        const asset = pickPreferredAsset(release.assets, platformInfo.platform, platformInfo.arch);
         if (!asset) continue;
         if (
           activeInstallAppIdsRef.current.has(app.id) ||
@@ -2337,7 +2346,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       return queued;
     },
-    [platformInfo.platform]
+    [platformInfo.platform, platformInfo.arch]
   );
 
   const syncCatalog = useCallback(async () => {

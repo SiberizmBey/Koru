@@ -90,7 +90,7 @@ export function AppCard({ app, onSelect }: AppCardProps) {
   const hasAnySpotlight = hasRedSpotlight || hasAccentSpotlight;
   const isDownloadBlocked = !isDownloadable && !task && (!installed || hasUpdate);
   const preferredAsset = effectiveRelease
-    ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform)
+    ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform, platformInfo.arch)
     : null;
   const totalDownloadsLabel =
     typeof app.totalDownloads === 'number' && app.totalDownloads > 0

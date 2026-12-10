@@ -223,17 +223,19 @@ function roundSmartDiskMb(rawMb: number): number {
 function pickPrimaryAssetForInference(
   app: StoreApp,
   selectedRelease?: StoreRelease | null,
-  platform: 'win32' | 'linux' | 'darwin' | 'web' = 'win32'
+  platform: 'win32' | 'linux' | 'darwin' | 'web' = 'win32',
+  arch = 'x64'
 ): StoreAsset | null {
   const assets = selectedRelease?.assets || app.latestRelease?.assets || [];
   if (assets.length === 0) return null;
-  return pickPreferredAsset(assets, platform) || assets[0];
+  return pickPreferredAsset(assets, platform, arch) || assets[0];
 }
 
 export function inferAppRequirements(
   app: StoreApp,
   selectedRelease?: StoreRelease | null,
-  preferredPlatform: 'win32' | 'linux' | 'darwin' | 'web' = 'win32'
+  preferredPlatform: 'win32' | 'linux' | 'darwin' | 'web' = 'win32',
+  preferredArch = 'x64'
 ): {
   requirements: AppRequirements;
   inferred: boolean;
@@ -241,7 +243,12 @@ export function inferAppRequirements(
 } {
   const explicit = app.requirements || {};
   const assets = selectedRelease?.assets || app.latestRelease?.assets || [];
-  const primaryAsset = pickPrimaryAssetForInference(app, selectedRelease, preferredPlatform);
+  const primaryAsset = pickPrimaryAssetForInference(
+    app,
+    selectedRelease,
+    preferredPlatform,
+    preferredArch
+  );
   const largestAssetSize = assets.reduce((max, asset) => Math.max(max, asset.size || 0), 0);
   const installerBytes = primaryAsset?.size || largestAssetSize || 0;
 
@@ -466,7 +473,8 @@ export function evaluateCompatibility(
   const { requirements, installerBytes } = inferAppRequirements(
     app,
     selectedRelease,
-    platformInfo.platform
+    platformInfo.platform,
+    platformInfo.arch
   );
 
   const supportedOs: PlatformKind[] =

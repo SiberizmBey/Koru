@@ -2,7 +2,7 @@
     "name": "koru",
     "author": "Antic Valley",
     "private": true,
-    "version": "26.1.11",
+    "version": "26.1.12",
     "type": "module",
     "main": "desktop/main.cjs",
     "scripts": {

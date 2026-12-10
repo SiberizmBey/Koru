@@ -124,7 +124,12 @@ export function AppDetailModal({ app, onClose }: AppDetailModalProps) {
   const isComingSoon = !isDownloadable || Boolean(app.comingSoon);
   const following = isFollowingApp(app.id);
   const compatibility = evaluateCompatibility(app, platformInfo);
-  const { requirements: effectiveRequirements, inferred: reqInferred } = inferAppRequirements(app);
+  const { requirements: effectiveRequirements, inferred: reqInferred } = inferAppRequirements(
+    app,
+    undefined,
+    platformInfo.platform,
+    platformInfo.arch
+  );
   const { permissions: effectivePermissions, inferred: permInferred } = inferAppPermissions(app);
   const hasUpdate = Boolean(installed && isUpdateAvailable(installed.version, app.latestVersion));
   const isNew = Boolean(app.new) && !isComingSoon;
@@ -134,7 +139,7 @@ export function AppDetailModal({ app, onClose }: AppDetailModalProps) {
   const effectiveReleaseDate =
     app.releaseDate || selectedRelease?.publishedAt || app.latestRelease?.publishedAt;
   const preferredAsset = selectedRelease
-    ? pickPreferredAsset(selectedRelease.assets, platformInfo.platform)
+    ? pickPreferredAsset(selectedRelease.assets, platformInfo.platform, platformInfo.arch)
     : null;
 
   const handleOpenExternal = (url: string) => {
