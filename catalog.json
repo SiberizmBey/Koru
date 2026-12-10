@@ -56,7 +56,7 @@
             },
             "matchVersionSuffix": true,
             "featured": true,
-            "new": true,
+            "new": false,
             "downloadable": true,
             "announcedAt": "11.01.2026",
             "releaseDate": "16.11.2026",
@@ -383,7 +383,7 @@
             "githubRepo": "imputnet/helium-windows",
             "matchVersionSuffix": false,
             "featured": false,
-            "new": true,
+            "new": false,
             "downloadable": true,
             "comingSoon": false,
             "requirements": {
@@ -412,7 +412,7 @@
             "githubRepo": "Alex313031/Thorium-Win",
             "matchVersionSuffix": false,
             "featured": false,
-            "new": true,
+            "new": false,
             "downloadable": false,
             "comingSoon": true,
             "requirements": {
@@ -441,7 +441,7 @@
             "githubRepo": "localsend/localsend",
             "matchVersionSuffix": false,
             "featured": false,
-            "new": true,
+            "new": false,
             "downloadable": true,
             "comingSoon": false,
             "requirements": {
@@ -470,7 +470,7 @@
             "githubRepo": "amir1376/ab-download-manager",
             "matchVersionSuffix": false,
             "featured": false,
-            "new": true,
+            "new": false,
             "downloadable": true,
             "comingSoon": false,
             "requirements": {
@@ -499,7 +499,7 @@
             "githubRepo": "BATorrent-app/BATorrent",
             "matchVersionSuffix": false,
             "featured": false,
-            "new": true,
+            "new": false,
             "downloadable": true,
             "comingSoon": false,
             "requirements": {
