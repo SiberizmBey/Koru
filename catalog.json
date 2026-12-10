@@ -80,49 +80,6 @@
             "tags": ["Mağaza", "Açık Kaynak", "Windows"]
         },
         {
-            "id": "com.anticvalley.koza",
-            "name": "Koza",
-            "developer": "SiberizmBey",
-            "category": "Güvenlik",
-            "catalog": "guvenlik",
-            "summary": "Şifre yöneticisinin ötesinde...",
-            "description": "Koza sadece şifre yöneticisinden fazlasıdır. Kurtarma mail, telefon, kodlarınız ve 2FA uygulama bilgilerinizi güvenle saklayabilir ve yönetebilirsiniz. Koza, verilerinizi şifreler ve sadece sizin erişiminize izin verir.",
-            "iconUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/koza.png",
-            "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/koza.png",
-            "websiteUrl": "https://koza.anticvalley.com.tr",
-            "screenshots": [
-                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koza1.png",
-                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koza2.png",
-                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koza3.png"
-            ],
-            "githubRepo": "SiberizmBey",
-            "releaseChannelAliases": {
-                "stable": "stable",
-                "sihirdar": "stable",
-                "rc": "rc",
-                "beta": "beta",
-                "nightly": "nightly"
-            },
-            "featured": true,
-            "new": false,
-            "downloadable": false,
-            "announcedAt": "11.01.2026",
-            "releaseDate": "Duyurulmadı",
-            "upcomingUpdateDate": "18.11.2026",
-            "comingSoon": true,
-            "requirements": {
-                "os": ["windows"],
-                "minOsVersion": "Windows 10 / 11 (64-bit)",
-                "arch": ["x64"],
-                "minRamGb": "",
-                "minDiskMb": "",
-                "runtimes": ["WebView2"],
-                "notes": ""
-            },
-            "permissions": ["network", "notifications"],
-            "tags": ["Güvenlik", "Açık Kaynak", "Windows"]
-        },
-        {
             "id": "com.anticvalley.yonga",
             "name": "Yonga",
             "developer": "SiberizmBey",
@@ -396,35 +353,6 @@
             },
             "permissions": ["network", "filesystem", "notifications"],
             "tags": ["Gizlilik", "Açık Kaynak", "Windows"]
-        },
-        {
-            "id": "com.thorium.browser",
-            "name": "Thorium Browser",
-            "developer": "Thorium Project",
-            "category": "Tarayıcı",
-            "catalog": "onerilen",
-            "summary": "Performans odaklı Chromium tabanlı tarayıcı",
-            "description": "Thorium, performans iyileştirmeleriyle bilinen Chromium tabanlı açık kaynaklı bir tarayıcıdır. Resmî Windows GitHub deposunda şu anda indirilebilir kurulum paketi bulunmadığından Koru üzerinden kurulamaz.",
-            "iconUrl": "https://thorium.rocks/imgs/thorium.svg",
-            "coverUrl": "https://thorium.rocks/imgs/thorium.svg",
-            "websiteUrl": "https://thorium.rocks",
-            "screenshots": [],
-            "githubRepo": "Alex313031/Thorium-Win",
-            "matchVersionSuffix": false,
-            "featured": false,
-            "new": false,
-            "downloadable": false,
-            "comingSoon": true,
-            "requirements": {
-                "os": ["windows"],
-                "minOsVersion": "Windows 10 / 11 (64-bit)",
-                "arch": ["x64"],
-                "minRamGb": "",
-                "minDiskMb": "",
-                "notes": "Windows için GitHub sürüm varlıklarında kurulum dosyası yok."
-            },
-            "permissions": ["network", "filesystem", "notifications"],
-            "tags": ["Performans", "Açık Kaynak", "Windows"]
         },
         {
             "id": "org.localsend.localsend",
