@@ -72,7 +72,8 @@ export function CatalogAppRow({
         installed?.version,
         app.latestVersion,
         app.releases,
-        app.syncError
+        app.syncError,
+        { appId: app.id, matchVersionSuffix: app.matchVersionSuffix }
       );
       const span = mirrorStatus.isUnofficial && visibleCount >= 2 ? 2 : 1;
       const widthPx = span * unitWidth + (span - 1) * GAP_PX;

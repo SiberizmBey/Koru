@@ -34,6 +34,7 @@ export interface StoreRelease {
   name: string;
   notes: string;
   publishedAt: string;
+  channel?: ReleaseChannel;
   prerelease?: boolean;
   htmlUrl?: string;
   downloadCount?: number;
@@ -54,6 +55,8 @@ export interface CatalogAppEntry {
   websiteUrl?: string;
   screenshots?: string[];
   githubRepo?: string;
+  releaseChannelAliases?: Partial<Record<string, ReleaseChannel>>;
+  matchVersionSuffix?: boolean;
   featured?: boolean;
   new?: boolean;
   downloadable?: boolean;
@@ -223,6 +226,8 @@ export interface StoreApp {
   latestVersion: string;
   latestRelease: StoreRelease | null;
   releases: StoreRelease[];
+  releaseChannelAliases?: Partial<Record<string, ReleaseChannel>>;
+  matchVersionSuffix?: boolean;
   sourceId: string;
   sourceLabel: string;
   syncError?: string;

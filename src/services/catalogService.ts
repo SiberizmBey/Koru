@@ -9,7 +9,6 @@ import type {
   StoreAsset,
   StoreRelease,
 } from '../types';
-import bundledCatalog from '../../catalog.json';
 import bundledSignals from '../../signals.json';
 import { cleanVersion, detectAssetMeta, getReleaseChannelKind } from '../utils/semver';
 import { normalizePermissionsList } from '../utils/compatibility';
@@ -316,6 +315,7 @@ function mapBundleToStoreApp(
   const repoInfo = bundle.repo || {};
   const pkg = bundle.packageJson || {};
   const manifest = bundle.anticManifest || {};
+  const releaseChannelAliases = override?.releaseChannelAliases || manifest.releaseChannelAliases;
 
   const fullName = repoInfo.full_name || override?.githubRepo || '';
   const [ownerName, repoName] = fullName.split('/');
@@ -375,6 +375,10 @@ function mapBundleToStoreApp(
         name: r.name || tag,
         notes,
         publishedAt: r.published_at || '',
+        channel: getReleaseChannelKind(
+          { tag, version: cleanVersion(r.name || tag), prerelease: Boolean(r.prerelease) },
+          releaseChannelAliases
+        ),
         prerelease: Boolean(r.prerelease),
         htmlUrl: r.html_url,
         downloadCount: releaseDownloads,
@@ -544,6 +548,11 @@ function mapBundleToStoreApp(
     latestVersion: latestRelease?.version || cleanVersion(pkg.version || '1.0.0'),
     latestRelease,
     releases,
+    releaseChannelAliases,
+    matchVersionSuffix:
+      override?.matchVersionSuffix ??
+      manifest.matchVersionSuffix ??
+      appId.startsWith('com.anticvalley.'),
     sourceId: 'official-anticstore',
     sourceLabel,
     syncedAt: new Date().toISOString(),
@@ -566,6 +575,10 @@ function mapDirectEntryToStoreApp(
         name: `v${version}`,
         notes: entry.releaseNotes || '',
         publishedAt: entry.publishedAt || entry.releaseDate || '',
+        channel: getReleaseChannelKind(
+          { tag: `v${version}`, version },
+          entry.releaseChannelAliases
+        ),
         assets: [
           {
             name: fileName,
@@ -627,57 +640,15 @@ function mapDirectEntryToStoreApp(
     latestVersion: version,
     latestRelease: release,
     releases: release ? [release] : [],
+    releaseChannelAliases: entry.releaseChannelAliases,
+    matchVersionSuffix: entry.matchVersionSuffix ?? entry.id.startsWith('com.anticvalley.'),
     sourceId: 'official-anticstore',
     sourceLabel,
     syncedAt: new Date().toISOString(),
   };
 }
 
-function mergeCatalogMetadataWithLocal(
-  remote: RemoteCatalogManifest,
-  local: RemoteCatalogManifest
-): RemoteCatalogManifest {
-  const hasRemoteCatalogs = Array.isArray(remote.catalogs) && remote.catalogs.length > 0;
-  const localAppMap = new Map((local.apps || []).map((a) => [a.id, a]));
-  return {
-    ...remote,
-    catalogs: hasRemoteCatalogs ? remote.catalogs : local.catalogs,
-    apps: (remote.apps || []).map((app) => {
-      const localMatch = localAppMap.get(app.id);
-      if (!localMatch) return app;
-      return {
-        ...app,
-        catalog: app.catalog || localMatch.catalog,
-        prerequisites:
-          Array.isArray(app.prerequisites) && app.prerequisites.length > 0
-            ? app.prerequisites
-            : localMatch.prerequisites,
-      };
-    }),
-  };
-}
-
 async function fetchOfficialManifestDesktop(): Promise<RemoteCatalogManifest> {
-  const localManifest = bundledCatalog as unknown as RemoteCatalogManifest;
-
-  // In dev mode (Electron loading Vite/Express on localhost), read live /api/catalog/official first
-  if (
-    typeof window !== 'undefined' &&
-    (window.location.protocol === 'http:' || window.location.protocol === 'https:')
-  ) {
-    try {
-      const res = await fetch('/api/catalog/official?refresh=1', { cache: 'no-store' });
-      if (res.ok) {
-        const localApiData = (await res.json()) as RemoteCatalogManifest;
-        if (localApiData && Array.isArray(localApiData.apps)) {
-          return localApiData;
-        }
-      }
-    } catch {
-      // Ignore if running without local Express server
-    }
-  }
-
   const desktop = window.anticStoreDesktop!;
   const ts = Date.now();
   const candidates = [
@@ -685,18 +656,21 @@ async function fetchOfficialManifestDesktop(): Promise<RemoteCatalogManifest> {
     `https://raw.githubusercontent.com/${OFFICIAL_STORE_REPO}/master/catalog.json?t=${ts}`,
   ];
 
+  let lastError = 'Resmi katalog GitHub üzerinde bulunamadı.';
   for (const url of candidates) {
     try {
       const data = await desktop.fetchJson<RemoteCatalogManifest>(url);
       if (data && Array.isArray(data.apps)) {
-        return mergeCatalogMetadataWithLocal(data, localManifest);
+        return data;
       }
-    } catch {
-      // Try next candidate
+      lastError = 'GitHub kataloğunun JSON biçimi geçersiz.';
+    } catch (error) {
+      const details = error instanceof Error ? error.message : String(error);
+      lastError = `GitHub kataloğu alınamadı (${url}): ${details}`;
     }
   }
 
-  return localManifest;
+  throw new Error(lastError);
 }
 
 export async function syncOfficialCatalog(forceRefresh = false): Promise<{

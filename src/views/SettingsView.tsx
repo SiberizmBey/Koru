@@ -30,7 +30,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useTheme, ACCENT_PALETTES } from '../context/ThemeContext';
 import { useStore } from '../context/StoreContext';
 import { Footer } from '../components/Footer';
@@ -46,7 +46,13 @@ import type {
 } from '../types';
 import type { DesktopWindowCloseBehavior } from '../types/electron';
 
-type SettingsTab = 'general' | 'install' | 'notifications' | 'system' | 'appearance' | 'advanced';
+export type SettingsTab =
+  | 'general'
+  | 'install'
+  | 'notifications'
+  | 'system'
+  | 'appearance'
+  | 'advanced';
 
 const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode; description: string }> = [
   {
@@ -102,7 +108,12 @@ function SettingsSection({
   children: ReactNode;
 }) {
   return (
-    <div className="p-6 rounded-3xl bg-card border border-subtle space-y-4">
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+      className="p-6 rounded-3xl bg-card border border-subtle space-y-4 transition-colors hover:border-hover"
+    >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-modal border border-subtle flex items-center justify-center shrink-0 accent-text">
@@ -116,7 +127,7 @@ function SettingsSection({
         {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
       </div>
       {children}
-    </div>
+    </motion.div>
   );
 }
 
@@ -132,27 +143,34 @@ function ToggleSwitch({
   disabled?: boolean;
 }) {
   return (
-    <button
+    <motion.button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
+      whileTap={{ scale: 0.94 }}
       onClick={onChange}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
         disabled ? 'opacity-60 cursor-wait' : 'cursor-pointer'
       } ${checked ? 'bg-accent border-accent' : 'bg-card border-subtle'}`}
     >
-      <span
-        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-          checked ? 'translate-x-5' : 'translate-x-1'
-        }`}
+      <motion.span
+        animate={{ x: checked ? 20 : 4 }}
+        transition={{ type: 'spring', stiffness: 620, damping: 34 }}
+        className="inline-block h-4 w-4 rounded-full bg-white shadow-sm"
       />
-    </button>
+    </motion.button>
   );
 }
 
-export function SettingsView() {
+export function SettingsView({
+  requestedTab,
+  onRequestTab,
+}: {
+  requestedTab?: SettingsTab;
+  onRequestTab?: (tab: SettingsTab) => void;
+} = {}) {
   const { activeTheme, resolvedTheme, setTheme, activeAccent, setAccent, activeUIStyle, setUIStyle } =
     useTheme();
   const {
@@ -203,7 +221,12 @@ export function SettingsView() {
     restoreProfileApps,
   } = useStore();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [internalTab, setInternalTab] = useState<SettingsTab>('general');
+  const activeTab = requestedTab ?? internalTab;
+  const setActiveTab = (tab: SettingsTab) => {
+    setInternalTab(tab);
+    onRequestTab?.(tab);
+  };
   const [cacheNotice, setCacheNotice] = useState<string | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -306,7 +329,18 @@ export function SettingsView() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-primary">Ayarlar</h1>
-              <p className="mt-1 text-xs text-muted max-w-2xl">{activeTabMeta.description}</p>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.p
+                  key={activeTabMeta.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18 }}
+                  className="mt-1 text-xs text-muted max-w-2xl"
+                >
+                  {activeTabMeta.description}
+                </motion.p>
+              </AnimatePresence>
             </div>
           </div>
 
@@ -318,11 +352,12 @@ export function SettingsView() {
             {SETTINGS_TABS.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
-                <button
+                <motion.button
                   key={tab.id}
                   type="button"
                   role="tab"
                   aria-selected={isActive}
+                  whileTap={{ scale: 0.95 }}
                   onClick={() => setActiveTab(tab.id)}
                   className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-colors duration-200 select-none whitespace-nowrap shrink-0 cursor-pointer outline-none ${
                     isActive ? 'text-white font-bold' : 'text-secondary hover:text-primary hover:bg-card-hover/40'
@@ -340,12 +375,21 @@ export function SettingsView() {
                     {tab.icon}
                     <span>{tab.label}</span>
                   </span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
         </header>
 
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -12, filter: 'blur(6px)' }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            className="space-y-5"
+          >
         {activeTab === 'general' && (
           <>
             <SettingsSection
@@ -380,9 +424,12 @@ export function SettingsView() {
                 ].map((mode) => {
                   const selected = installMode === mode.id;
                   return (
-                    <button
+                    <motion.button
                       key={mode.id}
                       type="button"
+                      whileHover={{ y: -3 }}
+                      whileTap={{ scale: 0.985 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                       onClick={() => setInstallMode(mode.id)}
                       style={selected ? { borderColor: 'var(--accent)' } : undefined}
                       className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
@@ -393,10 +440,22 @@ export function SettingsView() {
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-bold text-xs text-primary">{mode.title}</span>
-                        {selected && <Check className="w-4 h-4 accent-text" />}
+                        <AnimatePresence>
+                          {selected && (
+                            <motion.span
+                              initial={{ scale: 0.3, opacity: 0, rotate: -30 }}
+                              animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                              exit={{ scale: 0.3, opacity: 0 }}
+                              transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                              className="flex items-center justify-center"
+                            >
+                              <Check className="w-4 h-4 accent-text" />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </div>
                       <p className="text-[11px] text-muted leading-relaxed">{mode.desc}</p>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -576,12 +635,22 @@ export function SettingsView() {
               />
             </label>
 
-            {cacheNotice && (
-              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{cacheNotice}</span>
-              </div>
-            )}
+            <AnimatePresence>
+              {cacheNotice && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0, y: -6 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: -6 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{cacheNotice}</span>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <div className="p-4 rounded-2xl bg-inner/60 border border-subtle space-y-3">
               <div className="flex items-start gap-2.5">
@@ -604,9 +673,12 @@ export function SettingsView() {
                 ].map((preset) => {
                   const selected = downloadSpeedLimitBps === preset.bps;
                   return (
-                    <button
+                    <motion.button
                       key={preset.bps}
                       type="button"
+                      whileHover={{ y: -1 }}
+                      whileTap={{ scale: 0.95 }}
+                      transition={{ type: 'spring', stiffness: 480, damping: 30 }}
                       onClick={() => void setDownloadSpeedLimit(preset.bps)}
                       style={selected ? { borderColor: 'var(--accent)' } : undefined}
                       className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer tabular-nums ${
@@ -616,7 +688,7 @@ export function SettingsView() {
                       }`}
                     >
                       {preset.label}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -822,9 +894,12 @@ export function SettingsView() {
                   ].map((option) => {
                     const selected = closeBehavior === option.id;
                     return (
-                      <button
+                      <motion.button
                         key={option.id}
                         type="button"
+                        whileHover={{ y: -3 }}
+                        whileTap={{ scale: 0.985 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                         onClick={() => void setCloseBehavior(option.id)}
                         style={selected ? { borderColor: 'var(--accent)' } : undefined}
                         className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
@@ -838,10 +913,22 @@ export function SettingsView() {
                             {option.icon}
                             <span>{option.title}</span>
                           </span>
-                          {selected && <Check className="w-4 h-4 accent-text shrink-0" />}
+                          <AnimatePresence>
+                            {selected && (
+                              <motion.span
+                                initial={{ scale: 0.3, opacity: 0, rotate: -30 }}
+                                animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                                exit={{ scale: 0.3, opacity: 0 }}
+                                transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                                className="flex items-center justify-center"
+                              >
+                                <Check className="w-4 h-4 accent-text shrink-0" />
+                              </motion.span>
+                            )}
+                          </AnimatePresence>
                         </div>
                         <p className="text-[11px] text-muted leading-relaxed">{option.desc}</p>
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -886,9 +973,12 @@ export function SettingsView() {
                 ].map((item) => {
                   const isSelected = activeUIStyle === item.id;
                   return (
-                    <button
+                    <motion.button
                       key={item.id}
                       type="button"
+                      whileHover={{ y: -3 }}
+                      whileTap={{ scale: 0.985 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                       onClick={() => setUIStyle(item.id as UIStyle)}
                       style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
                       className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
@@ -901,10 +991,22 @@ export function SettingsView() {
                         <span className="font-bold text-xs text-primary flex items-center gap-1.5">
                           {item.icon} {item.name}
                         </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 accent-text" />}
+                        <AnimatePresence>
+                          {isSelected && (
+                            <motion.span
+                              initial={{ scale: 0.3, opacity: 0, rotate: -30 }}
+                              animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                              exit={{ scale: 0.3, opacity: 0 }}
+                              transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                              className="flex items-center justify-center"
+                            >
+                              <Check className="w-3.5 h-3.5 accent-text" />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </div>
                       <p className="text-[11px] text-muted leading-relaxed">{item.desc}</p>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -944,9 +1046,12 @@ export function SettingsView() {
                 ].map((item) => {
                   const isSelected = activeTheme === item.id;
                   return (
-                    <button
+                    <motion.button
                       key={item.id}
                       type="button"
+                      whileHover={{ y: -3 }}
+                      whileTap={{ scale: 0.985 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                       onClick={() => setTheme(item.id as ThemeMode)}
                       style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
                       className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
@@ -959,10 +1064,22 @@ export function SettingsView() {
                         <span className="font-bold text-xs text-primary flex items-center gap-1.5">
                           {item.icon} {item.name}
                         </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 accent-text" />}
+                        <AnimatePresence>
+                          {isSelected && (
+                            <motion.span
+                              initial={{ scale: 0.3, opacity: 0, rotate: -30 }}
+                              animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                              exit={{ scale: 0.3, opacity: 0 }}
+                              transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                              className="flex items-center justify-center"
+                            >
+                              <Check className="w-3.5 h-3.5 accent-text" />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </div>
                       <p className="text-[11px] text-muted">{item.desc}</p>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -982,9 +1099,12 @@ export function SettingsView() {
                 ).map(([key, pal]) => {
                   const isSelected = activeAccent === key;
                   return (
-                    <button
+                    <motion.button
                       key={key}
                       type="button"
+                      whileHover={{ y: -2, scale: 1.02 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={{ type: 'spring', stiffness: 460, damping: 28 }}
                       onClick={() => setAccent(key)}
                       style={isSelected ? { borderColor: 'var(--accent)' } : undefined}
                       className={`p-3.5 rounded-2xl border text-left transition-all flex items-center gap-3 cursor-pointer ${
@@ -995,13 +1115,25 @@ export function SettingsView() {
                         className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white font-bold text-xs"
                         style={{ backgroundColor: pal.accent }}
                       >
-                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        <AnimatePresence>
+                          {isSelected && (
+                            <motion.span
+                              initial={{ scale: 0.2, opacity: 0, rotate: -40 }}
+                              animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                              exit={{ scale: 0.2, opacity: 0 }}
+                              transition={{ type: 'spring', stiffness: 540, damping: 24 }}
+                              className="flex items-center justify-center"
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[3]" />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </div>
                       <div className="overflow-hidden">
                         <span className="text-xs font-bold text-primary block truncate">{pal.name}</span>
                         <span className="text-[10px] text-muted font-mono block">{pal.accent}</span>
                       </div>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -1045,19 +1177,39 @@ export function SettingsView() {
                 </>
               }
             >
-              {profileError && (
-                <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{profileError}</span>
-                </div>
-              )}
+              <AnimatePresence>
+                {profileError && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0, y: -6 }}
+                    animate={{ opacity: 1, height: 'auto', y: 0 }}
+                    exit={{ opacity: 0, height: 0, y: -6 }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{profileError}</span>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-              {profileNotice && (
-                <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{profileNotice}</span>
-                </div>
-              )}
+              <AnimatePresence>
+                {profileNotice && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0, y: -6 }}
+                    animate={{ opacity: 1, height: 'auto', y: 0 }}
+                    exit={{ opacity: 0, height: 0, y: -6 }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{profileNotice}</span>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {importedProfile ? (
                 <div className="p-4 rounded-2xl bg-inner/70 border border-subtle space-y-3">
@@ -1109,6 +1261,8 @@ export function SettingsView() {
             </SettingsSection>
           </>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       <div className="w-full flex justify-center">

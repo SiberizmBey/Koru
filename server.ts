@@ -329,20 +329,6 @@ async function createServer() {
       }
     }
 
-    const localPath = path.join(__dirname, 'catalog.json');
-    if (fs.existsSync(localPath)) {
-      try {
-        const raw = fs.readFileSync(localPath, 'utf8');
-        const parsed = JSON.parse(raw) as Record<string, unknown>;
-        if (parsed && Array.isArray(parsed.apps)) {
-          res.json({ ...parsed, _source: 'local-catalog' });
-          return;
-        }
-      } catch {
-        // Ignore invalid local JSON
-      }
-    }
-
     res.status(404).json({ error: 'Resmi katalog bulunamadı.' });
   });
 
@@ -417,7 +403,7 @@ async function createServer() {
       }
     }
 
-    // Dynamic local fallback from signals.json or catalog.json (no build required)
+    // Dynamic local fallback from signals.json (no build required)
     const localSignalsPath = path.join(__dirname, 'signals.json');
     if (fs.existsSync(localSignalsPath)) {
       try {
@@ -429,20 +415,6 @@ async function createServer() {
         }
       } catch {
         // Fall through to local catalog
-      }
-    }
-
-    const localCatalogPath = path.join(__dirname, 'catalog.json');
-    if (fs.existsSync(localCatalogPath)) {
-      try {
-        const raw = fs.readFileSync(localCatalogPath, 'utf8');
-        const parsed = JSON.parse(raw) as Record<string, unknown>;
-        if (parsed && Array.isArray(parsed.signals)) {
-          res.json({ signals: parsed.signals, updatedAt: parsed.updatedAt, _source: 'local-catalog' });
-          return;
-        }
-      } catch {
-        // No signals found
       }
     }
 

@@ -40,8 +40,25 @@ export function isUpdateAvailable(installedVersion: string | undefined, latestVe
 }
 
 export function getReleaseChannelKind(
-  release: Pick<StoreRelease, 'tag' | 'version' | 'prerelease'>
+  release: Pick<StoreRelease, 'tag' | 'version' | 'prerelease' | 'channel'>,
+  aliases?: Partial<Record<string, ReleaseChannel>>
 ): ReleaseChannel {
+  if (release.channel) return release.channel;
+  const releaseIdentifiers = [release.tag || '', release.version || ''].map((value) =>
+    value.toLowerCase().replace(/^v/i, '')
+  );
+  for (const [rawAlias, channel] of Object.entries(aliases || {})) {
+    const alias = rawAlias.trim().toLowerCase().replace(/^[-.]+/, '');
+    const escapedAlias = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const aliasWithOptionalNumber = new RegExp(`(?:^|[-.])${escapedAlias}(?:[-._]?\\d+)?$`, 'i');
+    if (
+      alias &&
+      channel &&
+      releaseIdentifiers.some((identifier) => aliasWithOptionalNumber.test(identifier))
+    ) {
+      return channel;
+    }
+  }
   const combined = `${release.tag || ''} ${release.version || ''}`.toLowerCase();
   if (/(?:^|[.\-_])stable(?:[.\-_]?\d+|[a-z]*)?(?:\b|\s|$)/i.test(combined) || /-stable\b/i.test(combined)) {
     return 'stable';
@@ -54,12 +71,18 @@ export function getReleaseChannelKind(
   }
   if (
     /(?:^|[.\-_])(beta|alpha|dev|preview)(?:[.\-_]?\d+|[a-z]*)?(?:\b|\s|$)/i.test(combined) ||
-    /-beta\b/i.test(combined) ||
-    Boolean(release.prerelease)
+    /-beta\b/i.test(combined)
   ) {
     return 'beta';
   }
   return 'stable';
+}
+
+export function getReleaseChannelLabel(channel: ReleaseChannel, short = false): string {
+  if (channel === 'rc') return short ? 'YÖ' : 'Yayın Öncesi';
+  if (channel === 'nightly') return 'Gecelik';
+  if (channel === 'beta') return 'Beta';
+  return 'Kararlı';
 }
 
 export function getAvailableReleaseChannels(releases: StoreRelease[]): ReleaseChannel[] {
@@ -113,7 +136,8 @@ export function checkInstalledMirrorStatus(
   installedVersion: string | undefined,
   latestVersion: string | undefined,
   releases: Array<{ version: string; tag?: string }> = [],
-  syncError?: string
+  syncError?: string,
+  options?: { appId?: string; matchVersionSuffix?: boolean }
 ): InstalledMirrorStatus {
   if (!installedVersion || !cleanVersion(installedVersion)) {
     return { isUnofficial: false, isAheadOfOfficial: false, isMissingFromMirrors: false };
@@ -126,21 +150,28 @@ export function checkInstalledMirrorStatus(
     return { isUnofficial: false, isAheadOfOfficial: false, isMissingFromMirrors: false };
   }
 
+  const matchVersionSuffix =
+    options?.matchVersionSuffix ?? (options?.appId ? options.appId.startsWith('com.anticvalley.') : true);
+  const comparableVersion = (version: string) =>
+    matchVersionSuffix ? cleanVersion(version) : cleanVersion(version).split('-')[0];
+  const versionsMatch = (left: string, right: string) =>
+    compareSemver(comparableVersion(left), comparableVersion(right)) === 0;
+
   const existsInReleases =
     releases.length > 0
       ? releases.some(
           (r) =>
-            compareSemver(r.version, installedVersion) === 0 ||
-            (r.tag ? cleanVersion(r.tag) === cleanVersion(installedVersion) : false)
+            versionsMatch(r.version, installedVersion) ||
+            (r.tag ? versionsMatch(r.tag, installedVersion) : false)
         )
-      : Boolean(latestVersion && compareSemver(installedVersion, latestVersion) === 0);
+      : Boolean(latestVersion && versionsMatch(installedVersion, latestVersion));
 
   const isMissingFromMirrors = !existsInReleases;
   const isAheadOfOfficial = Boolean(
     isMissingFromMirrors &&
       latestVersion &&
       latestVersion !== '0.0.0' &&
-      compareSemver(installedVersion, latestVersion) > 0
+      compareSemver(comparableVersion(installedVersion), comparableVersion(latestVersion)) > 0
   );
 
   return {

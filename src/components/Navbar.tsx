@@ -43,7 +43,7 @@ export function Navbar({ currentTab, onSelectTab }: NavbarProps) {
     return (
         <aside
             aria-label="Ana Gezinti Menüsü"
-            className="pointer-events-none fixed left-0 top-0 z-40 flex h-screen w-20 shrink-0 select-none flex-col items-start justify-between overflow-visible bg-transparent py-3 pl-3 pr-0"
+            className="koza-nav-rail pointer-events-none fixed left-0 top-0 z-40 flex h-screen w-20 shrink-0 select-none flex-col items-start justify-between overflow-visible bg-transparent py-3 pl-3 pr-0"
         >
             {/* Kapsül 1 (Üst): Marka logosu */}
             <motion.button
@@ -53,7 +53,7 @@ export function Navbar({ currentTab, onSelectTab }: NavbarProps) {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.94 }}
                 transition={{ type: "spring", stiffness: 450, damping: 28 }}
-                className="pointer-events-auto flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-[28px] border border-subtle bg-island/85 backdrop-blur-xl transition-colors hover:border-hover"
+                className="koza-nav-logo pointer-events-auto flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-[28px] border border-subtle bg-island/85 backdrop-blur-xl transition-colors hover:border-hover"
             >
                 <img
                     src={`${import.meta.env.BASE_URL}assets/img/icon.png`}
@@ -77,7 +77,7 @@ export function Navbar({ currentTab, onSelectTab }: NavbarProps) {
                         damping: 32,
                         mass: 0.85,
                     }}
-                    className={`pointer-events-auto absolute left-0 top-1/2 z-50 flex -translate-y-1/2 flex-col gap-1 overflow-hidden rounded-[28px] bg-island/85 p-1.5 backdrop-blur-xl transition-colors ${
+                    className={`koza-nav-panel pointer-events-auto absolute left-0 top-1/2 z-50 flex -translate-y-1/2 flex-col gap-1 overflow-hidden rounded-[28px] bg-island/85 p-1.5 backdrop-blur-xl transition-colors ${
                         expanded
                             ? "border border-hover"
                             : "border border-subtle"
@@ -169,7 +169,7 @@ export function Navbar({ currentTab, onSelectTab }: NavbarProps) {
             </div>
 
             {/* Kapsül 3 (Alt): Ayarlar */}
-            <div className="pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-[28px] border border-subtle bg-island/85 p-1.5 backdrop-blur-xl">
+            <div className="koza-nav-settings pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-[28px] border border-subtle bg-island/85 p-1.5 backdrop-blur-xl">
                 <motion.button
                     type="button"
                     onClick={() => onSelectTab("settings")}

@@ -88,7 +88,7 @@ export function TopBar({ searchQuery, onSearchChange }: TopBarProps) {
             initial={false}
             animate={{ maxWidth: targetMaxWidth, height: targetHeight }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className={`koza-window-interactive relative mx-auto flex w-full items-center gap-2.5 overflow-hidden rounded-full border bg-island/85 px-3.5 backdrop-blur-xl transition-colors duration-200 ${
+            className={`koza-island koza-window-interactive relative mx-auto flex w-full items-center gap-2.5 overflow-hidden rounded-full border bg-island/85 px-3.5 backdrop-blur-xl transition-colors duration-200 ${
               isDownloading || ping || focused ? 'border-[var(--accent-border)]' : 'border-subtle hover:border-hover'
             }`}
           >

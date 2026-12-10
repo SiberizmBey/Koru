@@ -26,6 +26,7 @@ import {
   formatDownloadCount,
   formatSpeed,
   formatTurkishDate,
+  getReleaseChannelLabel,
   isUpdateAvailable,
   pickPreferredAsset,
 } from '../utils/semver';
@@ -80,7 +81,8 @@ export function AppCard({ app, onSelect }: AppCardProps) {
     installed?.version,
     app.latestVersion,
     app.releases,
-    app.syncError
+    app.syncError,
+    { appId: app.id, matchVersionSuffix: app.matchVersionSuffix }
   );
   const isUnofficialVersion = mirrorStatus.isUnofficial;
   const hasRedSpotlight = isUnofficialVersion;
@@ -311,12 +313,12 @@ export function AppCard({ app, onSelect }: AppCardProps) {
               )}
               {channel === 'nightly' && (
                 <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-violet-500/15 border border-violet-500/35 text-violet-300">
-                  Nightly
+                  Gecelik
                 </span>
               )}
               {channel === 'rc' && (
                 <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/15 border border-sky-500/35 text-sky-300">
-                  RC
+                  {getReleaseChannelLabel('rc', true)}
                 </span>
               )}
               <span className="font-mono font-bold text-xs text-primary tabular-nums">

@@ -47,6 +47,14 @@
                 "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koru3.png"
             ],
             "githubRepo": "SiberizmBey/Koru",
+            "releaseChannelAliases": {
+                "stable": "stable",
+                "sihirdar": "stable",
+                "rc": "rc",
+                "beta": "beta",
+                "nightly": "nightly"
+            },
+            "matchVersionSuffix": true,
             "featured": true,
             "new": true,
             "downloadable": true,
@@ -88,6 +96,13 @@
                 "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/koza3.png"
             ],
             "githubRepo": "SiberizmBey",
+            "releaseChannelAliases": {
+                "stable": "stable",
+                "sihirdar": "stable",
+                "rc": "rc",
+                "beta": "beta",
+                "nightly": "nightly"
+            },
             "featured": true,
             "new": true,
             "downloadable": false,
@@ -124,6 +139,13 @@
                 "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/yonga3.png"
             ],
             "githubRepo": "SiberizmBey/YongaRelease",
+            "releaseChannelAliases": {
+                "stable": "stable",
+                "sihirdar": "stable",
+                "rc": "rc",
+                "beta": "beta",
+                "nightly": "nightly"
+            },
             "featured": true,
             "new": true,
             "downloadable": true,
@@ -165,6 +187,13 @@
                 "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/lir8.png"
             ],
             "githubRepo": "SiberizmBey/Lir",
+            "releaseChannelAliases": {
+                "stable": "stable",
+                "sihirdar": "stable",
+                "rc": "rc",
+                "beta": "beta",
+                "nightly": "nightly"
+            },
             "featured": true,
             "new": true,
             "downloadable": true,
@@ -222,6 +251,13 @@
             "websiteUrl": "https://kirpisg.anticvalley.com.tr",
             "screenshots": [],
             "githubRepo": "SiberizmBey/KirpiFabrikaSolingen",
+            "releaseChannelAliases": {
+                "stable": "stable",
+                "sihirdar": "stable",
+                "rc": "rc",
+                "beta": "beta",
+                "nightly": "nightly"
+            },
             "featured": true,
             "new": false,
             "downloadable": true,
@@ -261,6 +297,13 @@
                 "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/kirpi1.png"
             ],
             "githubRepo": "SiberizmBey/Kirpi",
+            "releaseChannelAliases": {
+                "stable": "stable",
+                "sihirdar": "stable",
+                "rc": "rc",
+                "beta": "beta",
+                "nightly": "nightly"
+            },
             "featured": true,
             "new": false,
             "downloadable": true,
@@ -300,6 +343,7 @@
             "screenshots": [],
             "githubRepo": "Hibbiki/chromium-win64",
             "executables": ["chrome.exe"],
+            "matchVersionSuffix": false,
             "featured": true,
             "new": false,
             "downloadable": true,

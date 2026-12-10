@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUp,
   Check,
@@ -77,8 +78,6 @@ export function DirectoryPickerModal() {
     }
   }, [creating]);
 
-  if (!directoryPrompt) return null;
-
   const submitPath = () => {
     const trimmed = pathInput.trim();
     if (!trimmed) return;
@@ -108,7 +107,14 @@ export function DirectoryPickerModal() {
   };
 
   return (
-    <div
+    <AnimatePresence>
+      {directoryPrompt && (
+    <motion.div
+      key="directory-picker"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
@@ -117,7 +123,13 @@ export function DirectoryPickerModal() {
         if (event.target === event.currentTarget) resolveDirectoryPrompt(null);
       }}
     >
-      <div className="w-full max-w-2xl rounded-3xl bg-modal border border-subtle shadow-2xl overflow-hidden flex flex-col max-h-[86vh]">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 20, filter: 'blur(6px)' }}
+        animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+        exit={{ opacity: 0, scale: 0.97, y: 12, filter: 'blur(6px)' }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-2xl rounded-3xl bg-modal border border-subtle shadow-2xl overflow-hidden flex flex-col max-h-[86vh]"
+      >
         <header className="flex items-start justify-between gap-4 p-5 border-b border-subtle">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-inner border border-subtle accent-text flex items-center justify-center shrink-0">
@@ -219,16 +231,18 @@ export function DirectoryPickerModal() {
                 </div>
               ) : listing && listing.entries.length > 0 ? (
                 listing.entries.map((entry) => (
-                  <button
+                  <motion.button
                     key={entry.path}
                     type="button"
+                    whileHover={{ x: 3 }}
+                    whileTap={{ scale: 0.995 }}
                     onDoubleClick={() => void loadDirectory(entry.path)}
                     onClick={() => void loadDirectory(entry.path)}
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-card-hover transition-colors cursor-pointer"
                   >
                     <Folder className="w-4 h-4 text-amber-400 shrink-0" />
                     <span className="text-xs text-primary truncate">{entry.name}</span>
-                  </button>
+                  </motion.button>
                 ))
               ) : (
                 <div className="h-full min-h-[140px] flex items-center justify-center text-[11px] text-muted">
@@ -238,8 +252,15 @@ export function DirectoryPickerModal() {
             </div>
           </div>
 
+          <AnimatePresence initial={false}>
           {creating && (
-            <div className="flex items-center gap-2">
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="flex items-center gap-2 overflow-hidden"
+            >
               <input
                 ref={newFolderInputRef}
                 type="text"
@@ -275,12 +296,23 @@ export function DirectoryPickerModal() {
               >
                 Vazgeç
               </button>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
 
-          {error && (
-            <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>
-          )}
+          <AnimatePresence>
+            {error && (
+              <motion.p
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.18 }}
+                className="text-[11px] text-red-400 leading-relaxed overflow-hidden"
+              >
+                {error}
+              </motion.p>
+            )}
+          </AnimatePresence>
         </div>
 
         <footer className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-t border-subtle bg-card/40">
@@ -313,7 +345,9 @@ export function DirectoryPickerModal() {
             </button>
           </div>
         </footer>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

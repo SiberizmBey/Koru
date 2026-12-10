@@ -32,6 +32,7 @@ import {
   formatBytes,
   formatSpeed,
   formatTurkishDate,
+  getReleaseChannelLabel,
   isUpdateAvailable,
 } from '../utils/semver';
 import type { ActivityAction, ActivityLogEntry, StoreApp } from '../types';
@@ -306,12 +307,12 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
                         )}
                         {channel === 'nightly' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-500/15 border border-violet-500/40 text-violet-300">
-                            Nightly
+                            Gecelik
                           </span>
                         )}
                         {channel === 'rc' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 border border-sky-500/40 text-sky-300">
-                            RC
+                            {getReleaseChannelLabel('rc', true)}
                           </span>
                         )}
                       </div>
@@ -441,7 +442,8 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
               inst?.version,
               app.latestVersion,
               app.releases,
-              app.syncError
+              app.syncError,
+              { appId: app.id, matchVersionSuffix: app.matchVersionSuffix }
             );
             const isUnofficialVersion = mirrorStatus.isUnofficial;
 
@@ -502,13 +504,13 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
                         {channel === 'nightly' && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-500/15 border border-violet-500/35 text-violet-300">
                             <GitBranch className="w-2.5 h-2.5" />
-                            <span>Nightly</span>
+                            <span>Gecelik</span>
                           </span>
                         )}
                         {channel === 'rc' && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 border border-sky-500/35 text-sky-300">
                             <GitBranch className="w-2.5 h-2.5" />
-                            <span>RC</span>
+                            <span>{getReleaseChannelLabel('rc', true)}</span>
                           </span>
                         )}
                         {inst?.sha256Verified && (
@@ -522,7 +524,7 @@ export function InstalledView({ onSelectApp, onBrowseStore }: InstalledViewProps
                         )}
                       </div>
                       <p className="text-xs text-muted font-mono tabular-nums mt-0.5 truncate">
-                        {app.id} · Kurulu: v{inst.version} · {channel === 'beta' ? 'Beta' : channel === 'nightly' ? 'Nightly' : channel === 'rc' ? 'RC' : 'Resmi'}: v{targetVersion}
+                        {app.id} · Kurulu: v{inst.version} · {getReleaseChannelLabel(channel, true)}: v{targetVersion}
                       </p>
                     </div>
                   </div>

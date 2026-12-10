@@ -50,6 +50,7 @@ import {
   formatSpeed,
   formatTurkishDate,
   getEffectiveLatestRelease,
+  getReleaseChannelLabel,
   getReleaseChannelKind,
   isUpdateAvailable,
   pickPreferredAsset,
@@ -121,8 +122,10 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
   const [notesViewMode, setNotesViewMode] = useState<'single' | 'range'>('single');
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [pendingRunningAction, setPendingRunningAction] = useState<PendingRunningAction | null>(null);
+  const [isChannelMenuOpen, setIsChannelMenuOpen] = useState(false);
   const [isVersionMenuOpen, setIsVersionMenuOpen] = useState(false);
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
+  const channelMenuRef = useRef<HTMLDivElement>(null);
   const versionMenuRef = useRef<HTMLDivElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
 
@@ -157,6 +160,7 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
     setNotesViewMode('single');
     setPendingRunningAction(null);
     setActionNotice(null);
+    setIsChannelMenuOpen(false);
     setIsVersionMenuOpen(false);
     setIsActionsMenuOpen(false);
     clearAppError(app.id);
@@ -175,8 +179,15 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
   }, [app.id, activeChannel, channelReleases, app.releases, app.latestRelease, selectedTag]);
 
   useEffect(() => {
-    if (!isVersionMenuOpen && !isActionsMenuOpen) return;
+    if (!isChannelMenuOpen && !isVersionMenuOpen && !isActionsMenuOpen) return;
     const handlePointerDown = (event: PointerEvent) => {
+      if (
+        isChannelMenuOpen &&
+        channelMenuRef.current &&
+        !channelMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsChannelMenuOpen(false);
+      }
       if (
         isVersionMenuOpen &&
         versionMenuRef.current &&
@@ -194,12 +205,13 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
     };
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [isVersionMenuOpen, isActionsMenuOpen]);
+  }, [isChannelMenuOpen, isVersionMenuOpen, isActionsMenuOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (isVersionMenuOpen || isActionsMenuOpen) {
+        if (isChannelMenuOpen || isVersionMenuOpen || isActionsMenuOpen) {
+          setIsChannelMenuOpen(false);
           setIsVersionMenuOpen(false);
           setIsActionsMenuOpen(false);
           return;
@@ -209,7 +221,7 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onBack, isVersionMenuOpen, isActionsMenuOpen]);
+  }, [onBack, isChannelMenuOpen, isVersionMenuOpen, isActionsMenuOpen]);
 
   const selectedRelease = useMemo(() => {
     return (
@@ -268,7 +280,8 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
     installed?.version,
     app.latestVersion,
     app.releases,
-    app.syncError
+    app.syncError,
+    { appId: app.id, matchVersionSuffix: app.matchVersionSuffix }
   );
   const isUnofficialVersion = mirrorStatus.isUnofficial;
   const selectedIsDifferent = Boolean(
@@ -305,6 +318,7 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
 
   const handleChannelChange = (nextChannel: ReleaseChannel) => {
     setAppChannel(app.id, nextChannel);
+    setIsChannelMenuOpen(false);
     setIsVersionMenuOpen(false);
     const filteredNext = filterReleasesByChannel(app.releases, nextChannel);
     const targetRel =
@@ -920,56 +934,82 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
           {app.releases.length > 0 && isDownloadable && !task && (
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               {showChannelSwitcher && (
-                <div
-                  role="radiogroup"
-                  aria-label="Yayın Kanalı"
-                  className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-inner/85 shrink-0"
-                >
-                  {availableChannels.map((ch) => {
-                    const isChannelActive = activeChannel === ch;
-                    const label =
-                      ch === 'beta'
-                        ? channelCounts.beta > 0
-                          ? `Beta (${channelCounts.beta})`
-                          : 'Beta'
-                        : ch === 'nightly'
-                        ? channelCounts.nightly > 0
-                          ? `Nightly (${channelCounts.nightly})`
-                          : 'Nightly'
-                        : ch === 'rc'
-                        ? channelCounts.rc > 0
-                          ? `RC (${channelCounts.rc})`
-                          : 'RC'
-                        : 'Kararlı';
-                    return (
-                      <button
-                        key={ch}
-                        type="button"
-                        role="radio"
-                        aria-checked={isChannelActive}
-                        onClick={() => handleChannelChange(ch)}
-                        className={`relative px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors duration-150 select-none whitespace-nowrap cursor-pointer outline-none ${
-                          isChannelActive
-                            ? 'text-white font-bold'
-                            : 'text-secondary hover:text-primary'
-                        }`}
+                <div ref={channelMenuRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Yayın kanalını seç"
+                    aria-expanded={isChannelMenuOpen}
+                    aria-haspopup="listbox"
+                    onClick={() => {
+                      setIsVersionMenuOpen(false);
+                      setIsChannelMenuOpen((open) => !open);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                      isChannelMenuOpen
+                        ? 'accent-subtle text-primary'
+                        : 'bg-inner/85 hover:bg-card-hover text-primary'
+                    }`}
+                  >
+                    <span className="text-[11px] text-muted font-medium">Kanal</span>
+                    <span className="font-semibold text-primary">
+                      {getReleaseChannelLabel(activeChannel)}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-muted transition-transform duration-150 ${
+                        isChannelMenuOpen ? 'rotate-180 accent-text' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <AnimatePresence>
+                    {isChannelMenuOpen && (
+                      <motion.div
+                        role="listbox"
+                        aria-label="Yayın Kanalları"
+                        initial={{ opacity: 0, y: -6, scale: 0.98, filter: 'blur(4px)' }}
+                        animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+                        exit={{ opacity: 0, y: -6, scale: 0.98, filter: 'blur(4px)' }}
+                        transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                        className="absolute top-[calc(100%+8px)] left-0 w-56 rounded-2xl bg-modal border border-subtle shadow-2xl overflow-hidden z-50"
                       >
-                        {isChannelActive && (
-                          <motion.div
-                            layoutId="detailChannelIndicator"
-                            className="absolute inset-0 rounded-lg nav-indicator"
-                            style={{ backgroundColor: 'var(--accent)' }}
-                            transition={{
-                              type: 'spring',
-                              stiffness: 450,
-                              damping: 32,
-                            }}
-                          />
-                        )}
-                        <span className="relative z-10">{label}</span>
-                      </button>
-                    );
-                  })}
+                        <div className="px-3 py-2 border-b border-subtle bg-card/50 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-primary">Yayın Kanalları</span>
+                          <span className="text-[10px] font-mono text-muted tabular-nums">
+                            {availableChannels.length} kanal
+                          </span>
+                        </div>
+                        <div className="p-1.5 space-y-0.5">
+                          {availableChannels.map((channel) => {
+                            const isSelected = activeChannel === channel;
+                            return (
+                              <button
+                                key={channel}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => handleChannelChange(channel)}
+                                className={`w-full text-left px-2.5 py-2 rounded-xl border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                  isSelected
+                                    ? 'accent-subtle accent-border text-primary'
+                                    : 'border-transparent hover:bg-card-hover text-secondary hover:text-primary'
+                                }`}
+                              >
+                                <span className="text-xs font-semibold">
+                                  {getReleaseChannelLabel(channel)}
+                                </span>
+                                <span className="flex items-center gap-1.5 shrink-0">
+                                  <span className="text-[10px] font-mono text-muted tabular-nums">
+                                    {channelCounts[channel]} sürüm
+                                  </span>
+                                  {isSelected && <Check className="w-3.5 h-3.5 accent-text" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
 
@@ -980,7 +1020,10 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                   aria-label="Kurulacak sürümü seç"
                   aria-expanded={isVersionMenuOpen}
                   aria-haspopup="listbox"
-                  onClick={() => setIsVersionMenuOpen((v) => !v)}
+                  onClick={() => {
+                    setIsChannelMenuOpen(false);
+                    setIsVersionMenuOpen((v) => !v);
+                  }}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer whitespace-nowrap ${
                     isVersionMenuOpen || selectedIsCustomVersion
                       ? 'accent-subtle text-primary'
@@ -994,13 +1037,18 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                   {selectedRelease && getReleaseChannelKind(selectedRelease) === 'beta' ? (
                     <span className="text-[10px] font-semibold text-amber-300">Beta</span>
                   ) : selectedRelease && getReleaseChannelKind(selectedRelease) === 'nightly' ? (
-                    <span className="text-[10px] font-semibold text-violet-300">Nightly</span>
+                    <span className="text-[10px] font-semibold text-violet-300">Gecelik</span>
                   ) : selectedRelease && getReleaseChannelKind(selectedRelease) === 'rc' ? (
-                    <span className="text-[10px] font-semibold text-sky-300">RC</span>
+                    <span className="text-[10px] font-semibold text-sky-300">
+                      {getReleaseChannelLabel('rc', true)}
+                    </span>
+                  ) : selectedRelease ? (
+                    <span className="text-[10px] font-semibold accent-text">Kararlı</span>
                   ) : (
-                    channelLatestRelease?.tag === selectedRelease?.tag && (
-                      <span className="text-[10px] font-semibold accent-text">Güncel</span>
-                    )
+                    null
+                  )}
+                  {channelLatestRelease?.tag === selectedRelease?.tag && (
+                    <span className="text-[10px] font-semibold accent-text">Güncel</span>
                   )}
                   <ChevronDown
                     className={`w-3.5 h-3.5 text-muted transition-transform duration-150 ${
@@ -1025,9 +1073,9 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                           {activeChannel === 'beta'
                             ? 'Beta Sürümler'
                             : activeChannel === 'nightly'
-                            ? 'Nightly Sürümler'
+                            ? 'Gecelik Sürümler'
                             : activeChannel === 'rc'
-                            ? 'RC Sürümler'
+                            ? `${getReleaseChannelLabel(activeChannel)} Sürümleri`
                             : 'Kararlı Sürümler'}
                         </span>
                         <span className="text-[10px] font-mono text-muted tabular-nums">
@@ -1069,12 +1117,17 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                                 )}
                                 {relChannel === 'nightly' && (
                                   <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-violet-500/15 border border-violet-500/35 text-violet-300">
-                                    Nightly
+                                    Gecelik
                                   </span>
                                 )}
                                 {relChannel === 'rc' && (
                                   <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/15 border border-sky-500/35 text-sky-300">
-                                    RC
+                                    {getReleaseChannelLabel('rc', true)}
+                                  </span>
+                                )}
+                                {relChannel === 'stable' && (
+                                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold accent-subtle accent-text border accent-border">
+                                    Kararlı
                                   </span>
                                 )}
                                 {isLatestRel && (
@@ -1709,9 +1762,9 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                     ? activeChannel === 'beta'
                       ? 'Beta Sürümleri'
                       : activeChannel === 'nightly'
-                      ? 'Nightly Sürümleri'
+                      ? 'Gecelik Sürümleri'
                       : activeChannel === 'rc'
-                      ? 'RC Sürümleri'
+                      ? `${getReleaseChannelLabel(activeChannel)} Sürümleri`
                       : 'Kararlı Sürümler'
                     : 'Tüm Sürümler'}
                 </h2>
@@ -1749,12 +1802,17 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                           )}
                           {relChannel === 'nightly' && (
                             <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-violet-500/15 border border-violet-500/35 text-violet-300">
-                              Nightly
+                              Gecelik
                             </span>
                           )}
                           {relChannel === 'rc' && (
                             <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/15 border border-sky-500/35 text-sky-300">
-                              RC
+                              {getReleaseChannelLabel('rc', true)}
+                            </span>
+                          )}
+                          {relChannel === 'stable' && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold accent-subtle accent-text border accent-border">
+                              Kararlı
                             </span>
                           )}
                           {isLatest && (
@@ -1794,17 +1852,22 @@ export function AppDetailView({ app, backLabel = 'Mağazaya Dön', onBack }: App
                         </h2>
                         {getReleaseChannelKind(selectedRelease) === 'beta' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 border border-amber-500/35 text-amber-300">
-                            Beta Ön Sürüm
+                            Beta
                           </span>
                         )}
                         {getReleaseChannelKind(selectedRelease) === 'nightly' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-500/15 border border-violet-500/35 text-violet-300">
-                            Nightly Sürüm
+                            Gecelik
                           </span>
                         )}
                         {getReleaseChannelKind(selectedRelease) === 'rc' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 border border-sky-500/35 text-sky-300">
-                            Sürüm Adayı (RC)
+                            {getReleaseChannelLabel('rc', true)}
+                          </span>
+                        )}
+                        {getReleaseChannelKind(selectedRelease) === 'stable' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold accent-subtle accent-text border accent-border">
+                            Kararlı
                           </span>
                         )}
                       </div>

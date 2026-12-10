@@ -51,7 +51,8 @@ export function AppHoverPreview({ app, anchorRect }: AppHoverPreviewProps) {
     installed?.version,
     app.latestVersion,
     app.releases,
-    app.syncError
+    app.syncError,
+    { appId: app.id, matchVersionSuffix: app.matchVersionSuffix }
   );
   const preferredAsset = effectiveRelease
     ? pickPreferredAsset(effectiveRelease.assets, platformInfo.platform)

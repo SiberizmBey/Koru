@@ -6,7 +6,7 @@ import { Navbar, type NavTab } from './components/Navbar';
 import { TopBar } from './components/TopBar';
 import { StoreView } from './views/StoreView';
 import { InstalledView } from './views/InstalledView';
-import { SettingsView } from './views/SettingsView';
+import { SettingsView, type SettingsTab } from './views/SettingsView';
 import { AppDetailView } from './views/AppDetailView';
 import { BottomUtilityDock } from './components/BottomUtilityDock';
 import { ToastContainer } from './components/ToastContainer';
@@ -17,6 +17,7 @@ import type { KoruDeepLinkTarget, StoreApp } from './types';
 
 function KoruShell() {
   const [currentTab, setCurrentTab] = useState<NavTab>('store');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedApp, setSelectedApp] = useState<StoreApp | null>(null);
   const [pendingDeepLink, setPendingDeepLink] = useState<KoruDeepLinkTarget | null>(null);
@@ -96,7 +97,8 @@ function KoruShell() {
         detailInstalled?.version,
         currentSelectedApp.latestVersion,
         currentSelectedApp.releases,
-        currentSelectedApp.syncError
+        currentSelectedApp.syncError,
+        { appId: currentSelectedApp.id, matchVersionSuffix: currentSelectedApp.matchVersionSuffix }
       )
     : { isUnofficial: false, isAheadOfOfficial: false, isMissingFromMirrors: false };
 
@@ -201,7 +203,7 @@ function KoruShell() {
                   onBrowseStore={() => handleSelectTab('store')}
                 />
               ) : (
-                <SettingsView />
+                <SettingsView requestedTab={settingsTab} onRequestTab={setSettingsTab} />
               )}
             </motion.div>
           </AnimatePresence>
