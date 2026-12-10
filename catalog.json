@@ -104,7 +104,7 @@
                 "nightly": "nightly"
             },
             "featured": true,
-            "new": true,
+            "new": false,
             "downloadable": false,
             "announcedAt": "11.01.2026",
             "releaseDate": "Duyurulmadı",
@@ -147,7 +147,7 @@
                 "nightly": "nightly"
             },
             "featured": true,
-            "new": true,
+            "new": false,
             "downloadable": true,
             "announcedAt": "08.12.2026",
             "releaseDate": "21.11.2026",
@@ -195,7 +195,7 @@
                 "nightly": "nightly"
             },
             "featured": true,
-            "new": true,
+            "new": false,
             "downloadable": true,
             "announcedAt": "09.01.2026",
             "releaseDate": "11.14.2026",
