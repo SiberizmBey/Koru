@@ -7,6 +7,15 @@
     "updatedAt": "2026-11-17T09:00:00Z",
     "signals": [
         {
+            "id": "av-03",
+            "code": "AV-03",
+            "badge": "Zanaat Kapalı Test",
+            "title": "Zanaat Kapalı Testleri başladı!",
+            "summary": "Elinizde duran atıl bir Android cihazınız varsa ve Minecraft oynamaktan zevk alıyorsanız, Zanaat modu ve uygulamasını cihazınıza kurarak Minecraft dünyanızı telefonunuzdan takip edebilirsiniz. Minimap'i cebinize taşıyın ve Zanaat ile Minecraft dünyanızı keşfedin. Zanaat uygulaması ve modu, Antic Valley tarafından geliştirilmiş olup, Minecraft'ın resmi sürümlerinde çalışmaktadır.",
+            "category": "Resmi",
+            "publishedAt": "2026-12-22:00:00Z"
+        },
+        {
             "id": "av-02",
             "code": "AV-02",
             "badge": "Sürüm Sistemi Değişiyor!",
