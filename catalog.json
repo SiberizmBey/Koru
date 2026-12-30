@@ -296,13 +296,13 @@
             "catalog": "is",
             "summary": "3D Yazıcınız İçin Filament Yönetimi",
             "description": "3D yazıcılarınız için filament yönetim sistemi. Yazıcılarınızın performansını artırmak ve filament kullanımınızı optimize etmek için açık kaynaklı bir çözüm sunar.",
-            "iconUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/kirpidilim.png",
-            "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/kirpidilim.png",
+            "iconUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/KirpiDilim.png",
+            "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/KirpiDilim.png",
             "websiteUrl": "https://kirpidilim.anticvalley.com.tr",
             "screenshots": [
                 "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/kirpidilim.png"
             ],
-            "githubRepo": "SiberizmBey/KirpiDilim",
+            "githubRepo": "SiberizmBey",
             "releaseChannelAliases": {
                 "stable": "stable",
                 "sihirdar": "stable",
