@@ -2,7 +2,7 @@
     "name": "koru",
     "author": "Antic Valley",
     "private": true,
-    "version": "26.1.12",
+    "version": "27.1.0",
     "type": "module",
     "main": "desktop/main.cjs",
     "scripts": {
@@ -11,7 +11,7 @@
         "build": "vite build",
         "preview": "vite preview",
         "clean": "node -e \"for (const path of ['dist', 'release', 'server.js']) require('node:fs').rmSync(path, { recursive: true, force: true })\"",
-        "electron:dev": "concurrently -k \"tsx server.ts\" \"wait-on http://127.0.0.1:3000 && electron .\"",
+        "electron:dev": "node desktop/dev.cjs",
         "electron:build": "npm run build && electron-builder",
         "electron:build:win": "npm run build && electron-builder --win",
         "lint": "tsc --noEmit"

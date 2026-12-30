@@ -7,7 +7,8 @@ import type { Request, Response } from 'express';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PORT = Number(process.env.PORT) || 3000;
+const AUTO_PORT = process.env.PORT === 'auto';
+const PORT = AUTO_PORT ? 3000 : Number(process.env.PORT) || 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 interface CacheEntry {
@@ -702,9 +703,27 @@ async function createServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Koru server listening on http://localhost:${PORT}`);
-  });
+  const listen = (port: number, allowFallback: boolean) => {
+    const server = app.listen(port, '0.0.0.0', () => {
+      const address = server.address();
+      if (address && typeof address !== 'string') {
+        console.log(`Koru server listening on http://localhost:${address.port}`);
+      }
+    });
+
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      if (allowFallback && error.code === 'EADDRINUSE') {
+        console.warn(`Port ${port} is already in use; selecting an available port.`);
+        listen(0, false);
+        return;
+      }
+
+      console.error(`Failed to listen on port ${port}:`, error);
+      process.exit(1);
+    });
+  };
+
+  listen(PORT, AUTO_PORT);
 }
 
 createServer().catch((err) => {

@@ -29,9 +29,14 @@ import {
   Gauge,
   RotateCcw,
   X,
+  Image,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useTheme, ACCENT_PALETTES } from '../context/ThemeContext';
+import {
+  useTheme,
+  ACCENT_PALETTES,
+  DEFAULT_STORE_BANNER_URL,
+} from '../context/ThemeContext';
 import { useStore } from '../context/StoreContext';
 import { Footer } from '../components/Footer';
 import { GitHubTokenCard } from '../components/GitHubTokenCard';
@@ -171,8 +176,17 @@ export function SettingsView({
   requestedTab?: SettingsTab;
   onRequestTab?: (tab: SettingsTab) => void;
 } = {}) {
-  const { activeTheme, resolvedTheme, setTheme, activeAccent, setAccent, activeUIStyle, setUIStyle } =
-    useTheme();
+  const {
+    activeTheme,
+    resolvedTheme,
+    setTheme,
+    activeAccent,
+    setAccent,
+    activeUIStyle,
+    setUIStyle,
+    storeBannerUrl,
+    setStoreBannerUrl,
+  } = useTheme();
   const {
     platformInfo,
     installMode,
@@ -237,6 +251,30 @@ export function SettingsView({
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [restoringProfile, setRestoringProfile] = useState(false);
+  const [bannerUrlDraft, setBannerUrlDraft] = useState(storeBannerUrl);
+  const [bannerUrlError, setBannerUrlError] = useState<string | null>(null);
+
+  const saveBannerUrl = (url: string) => {
+    const normalizedUrl = url.trim();
+    if (normalizedUrl) {
+      try {
+        const parsedUrl = new URL(normalizedUrl);
+        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+          throw new Error('URL http:// veya https:// ile başlamalı.');
+        }
+      } catch {
+        setBannerUrlError('Geçerli bir http:// veya https:// görsel bağlantısı girin.');
+        return;
+      }
+    }
+
+    if (!setStoreBannerUrl(normalizedUrl)) {
+      setBannerUrlError('Geçerli bir http:// veya https:// görsel bağlantısı girin.');
+      return;
+    }
+    setBannerUrlDraft(normalizedUrl);
+    setBannerUrlError(null);
+  };
 
   const handleClearCache = async () => {
     setClearingCache(true);
@@ -1009,6 +1047,53 @@ export function SettingsView({
                     </motion.button>
                   );
                 })}
+              </div>
+            </SettingsSection>
+
+            <SettingsSection
+              icon={<Image className="w-6 h-6" />}
+              title="Mağaza Animasyonlu Arka Planı"
+              description="Mağazanın üst banner'ında hareketli GIF veya WebP görseli kullanın."
+            >
+              <div className="space-y-3">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-semibold text-secondary">Görsel URL'si</span>
+                  <input
+                    type="url"
+                    value={bannerUrlDraft}
+                    onChange={(event) => {
+                      setBannerUrlDraft(event.target.value);
+                      setBannerUrlError(null);
+                    }}
+                    placeholder="https://ornek.com/animasyon.gif"
+                    className="w-full rounded-xl border border-input bg-inner px-3 py-2.5 text-sm text-primary placeholder:text-muted"
+                  />
+                </label>
+                <p className="text-[11px] text-muted">
+                  Boş bırakıp kaydederseniz animasyon kapanır. Bağlantı doğrudan bir görsel dosyasına işaret etmelidir.
+                </p>
+                {bannerUrlError && (
+                  <p role="alert" className="text-xs text-red-400">{bannerUrlError}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => saveBannerUrl(bannerUrlDraft)}
+                    className="rounded-full btn-primary-koza px-4 py-2 text-xs font-bold hover:opacity-90 cursor-pointer"
+                  >
+                    Kaydet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBannerUrlDraft(DEFAULT_STORE_BANNER_URL);
+                      saveBannerUrl(DEFAULT_STORE_BANNER_URL);
+                    }}
+                    className="rounded-full border border-subtle bg-inner px-4 py-2 text-xs font-bold text-secondary hover:bg-card-hover cursor-pointer"
+                  >
+                    Varsayılana dön
+                  </button>
+                </div>
               </div>
             </SettingsSection>
 

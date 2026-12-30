@@ -289,6 +289,52 @@
             "tags": ["ERP", "CRM", "Açık Kaynak", "Windows"]
         },
         {
+            "id": "com.anticvalley.kirpidilim",
+            "name": "Kirpi Dilim",
+            "developer": "SiberizmBey",
+            "category": "Filament & Yönetim",
+            "catalog": "is",
+            "summary": "3D Yazıcınız İçin Filament Yönetimi",
+            "description": "3D yazıcılarınız için filament yönetim sistemi. Yazıcılarınızın performansını artırmak ve filament kullanımınızı optimize etmek için açık kaynaklı bir çözüm sunar.",
+            "iconUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/kirpidilim.png",
+            "coverUrl": "https://raw.githubusercontent.com/SiberizmBey/labs.anticvalley.com.tr/main/public/assets/img/kirpidilim.png",
+            "websiteUrl": "https://kirpidilim.anticvalley.com.tr",
+            "screenshots": [
+                "https://raw.githubusercontent.com/SiberizmBey/Koru/main/public/screenshots/kirpidilim.png"
+            ],
+            "githubRepo": "SiberizmBey/KirpiDilim",
+            "releaseChannelAliases": {
+                "stable": "stable",
+                "sihirdar": "stable",
+                "rc": "rc",
+                "beta": "beta",
+                "nightly": "nightly"
+            },
+            "featured": true,
+            "new": false,
+            "downloadable": true,
+            "announcedAt": "08.20.2026",
+            "releaseDate": "09.01.2026",
+            "upcomingUpdateDate": "",
+            "comingSoon": false,
+            "requirements": {
+                "os": ["windows"],
+                "minOsVersion": "Windows 10 / 11 (64-bit)",
+                "arch": ["x64"],
+                "minRamGb": "",
+                "minDiskMb": "",
+                "runtimes": ["WebView2"],
+                "notes": ""
+            },
+            "permissions": [
+                "network",
+                "filesystem",
+                "notifications",
+                "autostart"
+            ],
+            "tags": ["Filament", "Yönetim", "Açık Kaynak", "Windows"]
+        },
+        {
             "id": "com.anticvalley.kirpi.stable",
             "name": "Kirpi",
             "developer": "SiberizmBey",

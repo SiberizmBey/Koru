@@ -1,20 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Grid,
   List,
   Download,
   RefreshCw,
-  Play,
   ChevronRight,
   Store,
-  Sparkles,
   CheckCircle2,
   X,
   Ban,
   Bell,
   BellRing,
-  ShieldCheck,
-  ShieldAlert,
   Briefcase,
   FolderKanban,
   Code2,
@@ -25,10 +21,10 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
+import { useTheme } from '../context/ThemeContext';
 import { CatalogAppRow } from '../components/CatalogAppRow';
 import { UpcomingAppCard } from '../components/UpcomingAppCard';
 import { AppIcon } from '../components/AppIcon';
-import { AppCover } from '../components/AppCover';
 import { GitHubTokenCard } from '../components/GitHubTokenCard';
 import {
   checkInstalledMirrorStatus,
@@ -96,24 +92,26 @@ export function StoreView({ onSelectApp, searchQuery, onSearchChange }: StoreVie
     stagedUpdates,
     applyStagedUpdate,
   } = useStore();
+  const { storeBannerUrl } = useTheme();
+  const [bannerBackgroundFailed, setBannerBackgroundFailed] = useState(false);
+
+  useEffect(() => {
+    setBannerBackgroundFailed(false);
+  }, [storeBannerUrl]);
 
   const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const showStoreBanner =
+    !searchQuery.trim() &&
+    statusFilter === 'all' &&
+    Boolean(storeBannerUrl) &&
+    !bannerBackgroundFailed;
+
   const hasGitHubRateLimitError = apps.some((app) =>
     /403|rate.?limit/i.test(app.syncError || '')
   ) || /403|rate.?limit/i.test(syncError || '');
   const hasGitHubRepoError = apps.some((app) => /404|not found/i.test(app.syncError || ''));
-
-  const latestUpdatedApp = useMemo(() => {
-    const releasedPool = apps.filter((a) => a.downloadable !== false && !a.comingSoon);
-    if (releasedPool.length === 0) return null;
-    return [...releasedPool].sort((a, b) => {
-      const timeA = new Date(a.latestRelease?.publishedAt || a.syncedAt).getTime() || 0;
-      const timeB = new Date(b.latestRelease?.publishedAt || b.syncedAt).getTime() || 0;
-      return timeB - timeA;
-    })[0];
-  }, [apps]);
 
   const installedCount = useMemo(
     () => apps.filter((a) => Boolean(installedMap[a.id])).length,
@@ -192,25 +190,6 @@ export function StoreView({ onSelectApp, searchQuery, onSearchChange }: StoreVie
     );
   }, [filteredApps, catalogs]);
 
-  const spotlightInstalled = latestUpdatedApp ? installedMap[latestUpdatedApp.id] : undefined;
-  const spotlightTask = latestUpdatedApp ? tasks[latestUpdatedApp.id] : undefined;
-  const spotlightDownloadable = latestUpdatedApp ? latestUpdatedApp.downloadable !== false : true;
-  const spotlightFollowing = latestUpdatedApp ? isFollowingApp(latestUpdatedApp.id) : false;
-  const spotlightChannelRelease = latestUpdatedApp
-    ? getChannelLatestRelease(latestUpdatedApp) || latestUpdatedApp.latestRelease
-    : null;
-  const spotlightEffectiveVersion =
-    spotlightChannelRelease?.version || latestUpdatedApp?.latestVersion || '';
-  const spotlightCompatibility = latestUpdatedApp
-    ? evaluateCompatibility(latestUpdatedApp, platformInfo, spotlightChannelRelease)
-    : null;
-  const spotlightHasUpdate = Boolean(
-    latestUpdatedApp &&
-      spotlightInstalled &&
-      isUpdateAvailable(spotlightInstalled.version, spotlightEffectiveVersion)
-  );
-  const spotlightStaged = latestUpdatedApp ? stagedUpdates[latestUpdatedApp.id] : undefined;
-
   const handleInstallCatalog = async (catalogId: string, label: string) => {
     const queued = await installCatalog(catalogId);
     setBatchNotice(
@@ -219,44 +198,68 @@ export function StoreView({ onSelectApp, searchQuery, onSearchChange }: StoreVie
         : `${label}: kurulacak yeni uygulama bulunamadı.`
     );
   };
-  const spotlightMirrorStatus = latestUpdatedApp
-    ? checkInstalledMirrorStatus(
-        spotlightInstalled?.version,
-        latestUpdatedApp.latestVersion,
-        latestUpdatedApp.releases,
-        latestUpdatedApp.syncError,
-        {
-          appId: latestUpdatedApp.id,
-          matchVersionSuffix: latestUpdatedApp.matchVersionSuffix,
-        }
-      )
-    : { isUnofficial: false, isAheadOfOfficial: false, isMissingFromMirrors: false };
-  const spotlightIsUnofficial = spotlightMirrorStatus.isUnofficial;
-  const spotlightDownloadBlocked = Boolean(
-    latestUpdatedApp &&
-      !spotlightDownloadable &&
-      !spotlightTask &&
-      (!spotlightInstalled || spotlightHasUpdate)
-  );
-  const spotlightAsset = spotlightChannelRelease
-    ? pickPreferredAsset(spotlightChannelRelease.assets, platformInfo.platform, platformInfo.arch)
-    : null;
-
   return (
     <div className="space-y-6">
+      {showStoreBanner && (
+        <section className="store-hero" aria-label="Koru uygulama mağazası">
+          <img
+            src={storeBannerUrl}
+            alt=""
+            onError={() => setBannerBackgroundFailed(true)}
+            className="store-hero__image"
+          />
+          <div className="store-hero__scrim" aria-hidden="true" />
+          <span className="store-hero__wordmark" aria-hidden="true">
+            KORU
+          </span>
+          <div className="store-hero__eyebrow">
+            <span className="store-hero__eyebrow-dot" />
+            UYGULAMA MAĞAZASI
+          </div>
+          <div className="store-hero__identity">
+            <div className="store-hero__logo">
+              <img
+                src={`${import.meta.env.BASE_URL}assets/img/icon.png`}
+                alt=""
+                className="h-10 w-10 object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <h1 className="store-hero__title">Koru</h1>
+              <p className="store-hero__description">
+                Uygulamalarını keşfet, kur ve güncel tut.
+              </p>
+            </div>
+          </div>
+          <div className="store-hero__stats" aria-label="Mağaza istatistikleri">
+            <div>
+              <strong>{apps.length}</strong>
+              <span>uygulama</span>
+            </div>
+            <span className="store-hero__stats-divider" />
+            <div>
+              <strong>{installedCount}</strong>
+              <span>yüklü</span>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="rounded-2xl border accent-border accent-subtle p-2.5 accent-text">
-            <Store className="h-5 w-5" />
+        {!showStoreBanner && (
+          <div className="flex items-start gap-3">
+            <div className="rounded-2xl border accent-border accent-subtle p-2.5 accent-text">
+              <Store className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-primary">Uygulama Mağazası</h1>
+              <p className="mt-1 text-xs text-muted">
+                Hesap girişi gerektirmeden uygulamaları keşfedin, kurun, güncelleyin veya kaldırın.
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-primary">Uygulama Mağazası</h1>
-            <p className="mt-1 text-xs text-muted">
-              Hesap girişi gerektirmeden uygulamaları keşfedin, kurun, güncelleyin veya kaldırın.
-            </p>
-          </div>
-        </div>
+        )}
 
         {apps.length > 0 && (
           <div
@@ -364,270 +367,6 @@ export function StoreView({ onSelectApp, searchQuery, onSearchChange }: StoreVie
             </button>
           </section>
         )}
-
-      {/* Latest Updated App Spotlight */}
-      {latestUpdatedApp && !searchQuery.trim() && statusFilter === 'all' && (
-        <section
-          onClick={() => onSelectApp(latestUpdatedApp)}
-          className={`relative overflow-hidden p-6 rounded-3xl bg-card border transition-colors cursor-pointer ${
-            spotlightIsUnofficial
-              ? 'card-danger-spotlight'
-              : 'border-subtle hover:border-hover'
-          }`}
-        >
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-3xl overflow-hidden">
-            <AppCover
-              name={latestUpdatedApp.name}
-              coverUrl={latestUpdatedApp.coverUrl}
-              screenshots={latestUpdatedApp.screenshots}
-              iconUrl={latestUpdatedApp.iconUrl}
-              variant="spotlight"
-              grayscale={!spotlightDownloadable}
-              className="w-full h-full"
-            />
-          </div>
-          {spotlightIsUnofficial && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 card-danger-spotlight-aura"
-            />
-          )}
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="flex items-start gap-4 min-w-0">
-              <AppIcon
-                name={latestUpdatedApp.name}
-                iconUrl={latestUpdatedApp.iconUrl}
-                cacheKey={latestUpdatedApp.syncedAt}
-                grayscale={!spotlightDownloadable}
-                className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-subtle bg-modal p-2"
-                imageClassName="h-full w-full object-contain rounded-xl"
-              />
-              <div className="min-w-0 space-y-1.5">
-                <div
-                  className={`flex items-center gap-2 text-xs font-semibold ${
-                    spotlightIsUnofficial ? 'text-red-400' : 'accent-text'
-                  }`}
-                >
-                  {spotlightIsUnofficial ? (
-                    <ShieldAlert className="w-3.5 h-3.5" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {spotlightIsUnofficial
-                      ? 'Resmi Dışı Sürüm Uyarısı'
-                      : 'Son Güncellenen Uygulama'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-                  <h2
-                    className={`text-xl sm:text-2xl font-bold tracking-tight truncate ${
-                      spotlightIsUnofficial ? 'text-red-400' : 'text-primary'
-                    }`}
-                  >
-                    {latestUpdatedApp.name}
-                  </h2>
-                  {spotlightIsUnofficial ? (
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-500/20 border border-red-500/50 text-red-300 shrink-0">
-                      Resmi Dışı Sürüm
-                    </span>
-                  ) : (
-                    latestUpdatedApp.new && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold badge-koza shrink-0">
-                        Yeni
-                      </span>
-                    )
-                  )}
-                </div>
-                <p className="text-xs sm:text-sm text-secondary max-w-3xl leading-relaxed">
-                  {spotlightIsUnofficial
-                    ? 'Uygulama resmi yansılarda var olmayan bir sürüm içeriyor. Lütfen güncel sürümü doğrudan Koru üzerinden indirip kurun.'
-                    : latestUpdatedApp.description}
-                </p>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted font-mono tabular-nums pt-1">
-                  <span>{latestUpdatedApp.developer}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>v{spotlightEffectiveVersion}</span>
-                  {spotlightAsset && spotlightAsset.size > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatBytes(spotlightAsset.size)}</span>
-                    </>
-                  )}
-                  {(latestUpdatedApp.releaseDate || latestUpdatedApp.latestRelease?.publishedAt) && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        Yayın: {formatTurkishDate(latestUpdatedApp.releaseDate || latestUpdatedApp.latestRelease?.publishedAt)}
-                      </span>
-                    </>
-                  )}
-                  {typeof latestUpdatedApp.totalDownloads === 'number' &&
-                    latestUpdatedApp.totalDownloads > 0 && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 text-secondary">
-                          <Download className="w-3 h-3 accent-text" />
-                          <span>{formatDownloadCount(latestUpdatedApp.totalDownloads)} indirme</span>
-                        </span>
-                      </>
-                    )}
-                  {spotlightCompatibility && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={`inline-flex items-center gap-1 font-sans font-semibold ${
-                          spotlightCompatibility.status === 'compatible'
-                            ? 'text-emerald-400'
-                            : spotlightCompatibility.status === 'partial'
-                            ? 'text-amber-400'
-                            : 'text-red-400'
-                        }`}
-                      >
-                        {spotlightCompatibility.status === 'compatible' ? (
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                        ) : (
-                          <ShieldAlert className="w-3.5 h-3.5" />
-                        )}
-                        <span>{spotlightCompatibility.badgeLabel}</span>
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {(!spotlightDownloadable || latestUpdatedApp.comingSoon) && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void toggleFollowApp(latestUpdatedApp);
-                  }}
-                  className={`px-4 py-2.5 rounded-full border text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-                    spotlightFollowing
-                      ? 'accent-subtle accent-border accent-text'
-                      : 'bg-inner border-subtle text-primary hover:bg-card-hover'
-                  }`}
-                >
-                  {spotlightFollowing ? (
-                    <BellRing className="w-4 h-4" />
-                  ) : (
-                    <Bell className="w-4 h-4" />
-                  )}
-                  <span>{spotlightFollowing ? 'Takipte' : 'Bildirim Aç'}</span>
-                </button>
-              )}
-
-              {spotlightTask ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void cancelTask(latestUpdatedApp.id);
-                  }}
-                  className="px-5 py-2.5 rounded-full bg-inner border border-subtle text-xs font-bold text-primary flex items-center gap-2 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                  <span className="tabular-nums">
-                    {spotlightTask.phase === 'queued'
-                      ? 'Sırada · İptal'
-                      : `İptal (${spotlightTask.percent}%)`}
-                  </span>
-                </button>
-              ) : spotlightDownloadBlocked ? (
-                <button
-                  type="button"
-                  disabled
-                  onClick={(e) => e.stopPropagation()}
-                  className="px-5 py-2.5 rounded-full bg-inner border border-subtle text-xs font-bold text-muted flex items-center gap-2 cursor-not-allowed opacity-60 whitespace-nowrap"
-                >
-                  <Ban className="w-4 h-4" />
-                  <span>İndirilemez</span>
-                </button>
-              ) : spotlightIsUnofficial && latestUpdatedApp.latestRelease ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void installApp(latestUpdatedApp, {
-                      release: latestUpdatedApp.latestRelease!,
-                      mode: 'reinstall',
-                    });
-                  }}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold bg-red-600 hover:bg-red-500 border border-red-400/50 text-white flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Resmi Sürümü Kur (v{latestUpdatedApp.latestVersion})</span>
-                </button>
-              ) : spotlightStaged ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void applyStagedUpdate(latestUpdatedApp.id);
-                  }}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold btn-primary-koza hover:opacity-90 flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Yeniden Başlat ve Uygula (v{spotlightStaged.version})</span>
-                </button>
-              ) : spotlightHasUpdate ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void updateApp(latestUpdatedApp);
-                  }}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold btn-primary-koza hover:opacity-90 flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Güncelle (v{spotlightEffectiveVersion})</span>
-                </button>
-              ) : spotlightInstalled ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void launchApp(latestUpdatedApp).then((res) => {
-                      if (!res.launched) onSelectApp(latestUpdatedApp);
-                    });
-                  }}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold btn-primary-koza hover:opacity-90 flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <Play className="w-4 h-4" />
-                  <span>Uygulamayı Aç</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void installApp(latestUpdatedApp);
-                  }}
-                  disabled={!spotlightAsset}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold btn-primary-koza hover:opacity-90 flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>İndir ve Kur</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectApp(latestUpdatedApp);
-                }}
-                className="px-4 py-2.5 rounded-full bg-inner hover:bg-card-hover border border-subtle text-xs font-semibold text-primary cursor-pointer whitespace-nowrap"
-              >
-                Detaylar & Sürümler
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
 
       {batchNotice && (
         <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center justify-between gap-3">

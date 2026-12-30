@@ -1,6 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { AccentColor, ThemeMode, UIStyle } from '../types';
 
+export const DEFAULT_STORE_BANNER_URL =
+  'https://64.media.tumblr.com/22cbf4ef8c2f5511249378e53bf61c77/dd157364cccaf039-fa/s1280x1920/249dab13015735f78f1b904deae74aed39a5406d.gif';
+
+const STORE_BANNER_STORAGE_KEY = 'koru_store_banner_url_v1';
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export const ACCENT_PALETTES: Record<
   AccentColor,
   {
@@ -110,9 +124,11 @@ interface ThemeContextType {
   resolvedTheme: 'amoled' | 'dark' | 'light';
   activeAccent: AccentColor;
   activeUIStyle: UIStyle;
+  storeBannerUrl: string;
   setTheme: (theme: ThemeMode) => void;
   setAccent: (accent: AccentColor) => void;
   setUIStyle: (style: UIStyle) => void;
+  setStoreBannerUrl: (url: string) => boolean;
 }
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
@@ -148,6 +164,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [activeUIStyle, setActiveUIStyleState] = useState<UIStyle>(() => {
     const saved = (localStorage.getItem('anticstore_ui_style') || localStorage.getItem('koza_ui_style')) as UIStyle;
     return saved === 'win11' || saved === 'win10' || saved === 'gama' ? saved : 'gama';
+  });
+
+  const [storeBannerUrl, setStoreBannerUrlState] = useState(() => {
+    const saved = localStorage.getItem(STORE_BANNER_STORAGE_KEY);
+    if (saved === null) return DEFAULT_STORE_BANNER_URL;
+    return saved === '' || isHttpUrl(saved) ? saved : '';
   });
 
   const applyUIStyle = useCallback((style: UIStyle) => {
@@ -217,6 +239,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     [applyAccentToDom, resolvedTheme]
   );
 
+  const setStoreBannerUrl = useCallback((url: string) => {
+    const normalizedUrl = url.trim();
+    if (normalizedUrl && !isHttpUrl(normalizedUrl)) return false;
+
+    setStoreBannerUrlState(normalizedUrl);
+    localStorage.setItem(STORE_BANNER_STORAGE_KEY, normalizedUrl);
+    return true;
+  }, []);
+
   useEffect(() => {
     applyEffectiveTheme(activeTheme, activeAccent);
     applyUIStyle(activeUIStyle);
@@ -243,9 +274,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         resolvedTheme,
         activeAccent,
         activeUIStyle,
+        storeBannerUrl,
         setTheme,
         setAccent,
         setUIStyle: applyUIStyle,
+        setStoreBannerUrl,
       }}
     >
       {children}
