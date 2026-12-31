@@ -450,6 +450,35 @@
             "tags": ["Gizlilik", "Açık Kaynak", "Windows"]
         },
         {
+            "id": "com.github.koimsurai.arke",
+            "name": "RustyRAR",
+            "developer": "Sujalx77",
+            "category": "Arşiv Yöneticisi",
+            "catalog": "onerilen",
+            "summary": "Açık kaynaklı modern WinRAR alternatifi",
+            "description": "RustyRAR, WinRAR'a modern bir alternatif olarak tasarlanmış açık kaynaklı bir arşiv yöneticisidir. Kullanıcı dostu arayüzü ve güçlü özellikleri ile dosya sıkıştırma ve açma işlemlerini kolaylaştırır.",
+            "iconUrl": "https://raw.githubusercontent.com/Sujalx77/Rustyrar/blob/main/.github/assets/logo.png",
+            "coverUrl": "https://raw.githubusercontent.com/Sujalx77/Rustyrar/blob/main/.github/assets/logo.png",
+            "websiteUrl": "https://sujalx77.github.io/Rustyrar/",
+            "screenshots": [],
+            "githubRepo": "Sujalx77/Rustyrar",
+            "matchVersionSuffix": false,
+            "featured": false,
+            "new": false,
+            "downloadable": true,
+            "comingSoon": false,
+            "requirements": {
+                "os": ["windows"],
+                "minOsVersion": "Windows 10 / 11 (64-bit)",
+                "arch": ["x64"],
+                "minRamGb": "",
+                "minDiskMb": "",
+                "notes": ""
+            },
+            "permissions": ["network", "filesystem", "notifications"],
+            "tags": ["Gizlilik", "Açık Kaynak", "Windows"]
+        },
+        {
             "id": "org.localsend.localsend",
             "name": "LocalSend",
             "developer": "LocalSend",
