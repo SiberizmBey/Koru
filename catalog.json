@@ -421,7 +421,7 @@
             "tags": ["Açık Kaynak", "Windows"]
         },
         {
-            "id": "",
+            "id": "com.github.koimsurai.arke",
             "name": "Arke",
             "developer": "Koimsurai",
             "category": "Dosya Gezgini",
