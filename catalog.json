@@ -245,7 +245,7 @@
             "tags": ["Ses Paneli", "Soundpad", "Açık Kaynak", "Windows"]
         },
         {
-            "id": "com.anticvalley.kirpisolingen.stable",
+            "id": "com.anticvalley.kirpisolingen",
             "name": "Kirpi: SG",
             "developer": "SiberizmBey",
             "category": "ERP & Yönetim",
@@ -335,7 +335,7 @@
             "tags": ["Filament", "Yönetim", "Açık Kaynak", "Windows"]
         },
         {
-            "id": "com.anticvalley.kirpi.stable",
+            "id": "com.anticvalley.kirpi",
             "name": "Kirpi",
             "developer": "SiberizmBey",
             "category": "ERP & Yönetim",
@@ -428,8 +428,8 @@
             "catalog": "onerilen",
             "summary": "Gizliliğe odaklanan açık kaynaklı Chromium tabanlı tarayıcı",
             "description": "Arke, Windows 11 dosya gezgininin hantallığını ve yavaşlığını ortadan kaldırmak için geliştirilmiş, gizliliğe odaklanan açık kaynaklı bir dosya gezginidir.",
-            "iconUrl": "https://raw.githubusercontent.com/Koimsurai/Arke/main/public/favicon.ico",
-            "coverUrl": "https://raw.githubusercontent.com/Koimsurai/Arke/main/public/favicon.ico",
+            "iconUrl": "https://img.alternativeto.net/icons/40/arke_361087.svg",
+            "coverUrl": "https://img.alternativeto.net/icons/40/arke_361087.svg",
             "websiteUrl": "https://arke.page",
             "screenshots": [],
             "githubRepo": "Koimsurai/Arke",
